@@ -9,6 +9,7 @@ import { assetSrc } from "../../components/SceneVisual";
 import { useTheme } from "../../theme";
 import type { GeoMap, Word } from "../../types";
 import type { SceneProps } from "../listicle/scenes";
+import { RoadMapScene } from "./routemap";
 
 const U = 100; // world units per degree (equirectangular)
 const W = 1080;
@@ -160,7 +161,9 @@ const cueAt = (word: string | undefined, words: Word[] | undefined, fps: number,
 const mapBottom = (geo: GeoMap) => (geo.counters?.length ? 1220 : 1600);
 const cameraFor = (geo: GeoMap, data: MapData, title: boolean) => frameBbox(focusBbox(geo, data), data, title ? 330 : 200, geo.focus?.length ? 120 : 40, mapBottom(geo));
 
-export const MapScene: React.FC<SceneProps> = ({ scene, project, index, words, projectPath }) => {
+export const MapScene: React.FC<SceneProps> = (props) => (props.scene.geo?.style === "road" ? <RoadMapScene {...props} /> : <SatelliteMapScene {...props} />);
+
+const SatelliteMapScene: React.FC<SceneProps> = ({ scene, project, index, words, projectPath }) => {
   const geo = scene.geo!;
   const data = useMap(geo.map);
   const frame = useCurrentFrame();

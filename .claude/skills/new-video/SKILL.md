@@ -339,6 +339,13 @@ Fix every `ERROR`; fix warnings unless there's a reason not to. Then:
 tools/.venv/bin/python tools/prepare.py projects/<slug>
 ```
 
+**Sarvam (only when the owner asks for it):** "do the voice through Sarvam" → set `voice.engine`
+`"sarvam"` and a `voiceId` like `sarvam-v4-shubh_en_narration` (Indian English), `sarvam-v4-shubh_enhi_ads`
+(Hinglish) or `sarvam-v4-anand_hi_documentary` (Hindi, plus `"language": "hi"`); pick a speaker with the
+owner via the dashboard's **Hear it**. "Transcribe with Sarvam" → `"transcription": "sarvam"` in `voice`
+(or `--stt sarvam`). Needs `secrets/sarvam.json`; if `tools/.venv/bin/python tools/sarvam.py check` fails,
+ask the owner to add the key there and don't fall back silently. Otherwise keep Kokoro / Google + whisper.
+
 Then render a preview (from `remotion/`), passing the project as props. The composition is
 `Listicle`, `Analogy`, `Explainer` or `Newsroom` to match the template:
 

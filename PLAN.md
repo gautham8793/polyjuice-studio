@@ -19,7 +19,7 @@ A local workflow + small web dashboard for producing **explainer / infotainment 
 |---|---|
 | Assets | **Not fully AI-generated.** Mix of own uploads, browsed/licensed stock, and AI images. Every asset records source + license. |
 | AI access | Only chat subscriptions (Gemini Pro, Claude Pro, ChatGPT Pro) — **no API keys**. Claude Code is the "brain" (research, script, scenes, prompts) writing files; AI image generation is manual copy-paste prompts for now. Higgsfield / ImagineArt may be added later. |
-| Voice | AI text-to-speech now (Kokoro, local + free); recording own voice later — voice track is swappable per project. |
+| Voice | AI text-to-speech now (Kokoro, local + free; Google Indian English; Sarvam Bulbul opt-in — see AGENTS.md); recording own voice later — voice track is swappable per project. |
 | Visual style | **Per project:** `photo-mix` (real photos + motion graphics, e.g. whales) or `illustrated` (consistent illustrated look with style preset + character sheets, e.g. body guards). |
 | Brand | Simple brand kit, **bold & punchy** vibe (high contrast, Kurzgesagt / Zack D. Films energy). Channel name: **placeholder** for now. |
 | Music | YouTube Audio Library — downloaded manually into a tagged local library; auto-ducked under voice; attribution auto-added to descriptions when required. |

@@ -49,6 +49,8 @@ export type ProjectSummary = {
   review: ReviewSummary;
   owner: string | null; // member id
   uploadedAt: string | null; // first YouTube / Instagram publish in team.json
+  lock: { by: string; at: string } | null; // check-out (team mode)
+  links: { youtube: string | null; instagram: string | null };
 };
 
 export type LoadedProject = {
@@ -64,6 +66,16 @@ export type LoadedProject = {
 
 export type TeamUpdate = { review: ReviewFile; team: Team };
 
+// library/sfx/<id>.wav: own synthesized effects + real recordings saved from Openverse audio
+export type SfxEntry = {
+  id: string; title: string; origin: "own" | "openverse"; license: string; credit: string | null;
+  source: string | null; duration: number | null; tags?: string[];
+};
+export type SfxResult = {
+  openverseId: string; title: string; preview: string; duration: number | null; license: string;
+  credit: string; source: string; tags: string[];
+};
+
 export type SearchResult = {
   id: string;
   thumb: string;
@@ -74,6 +86,7 @@ export type SearchResult = {
   license: string;
   credit: string;
   pageUrl: string;
+  openverseId?: string; // Openverse results: the server re-checks the image by id before downloading
 };
 
 export type RenderJob = {
@@ -85,6 +98,8 @@ export type RenderJob = {
   folder?: string;
   warnings?: string[];
 } | null;
+
+export type ToolkitItem = { id: string; installed: boolean; where: string | null; extra?: string };
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, init);
@@ -98,6 +113,8 @@ const post = (body?: unknown): RequestInit =>
 
 export const api = {
   listProjects: () => call<ProjectSummary[]>("/api/projects"),
+  toolkit: () =>
+    call<{ tools: ToolkitItem[]; apps: ToolkitItem[]; deps: Record<string, boolean> }>("/api/toolkit"),
   me: () => call<{ me: Member | null; members: Member[] }>("/api/me"),
   setMe: (member: string) => call<{ me: Member }>("/api/me", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ member }) }),
   saveMembers: (members: Member[]) =>
@@ -142,9 +159,9 @@ export const api = {
   assetFromUrl: (slug: string, sceneId: string, result: SearchResult) =>
     call<{ project: Project; version: number }>(
       `/api/projects/${slug}/assets/${sceneId}/from-url`,
-      post({ url: result.full, pageUrl: result.pageUrl, license: result.license, credit: result.credit }),
+      post({ url: result.full, pageUrl: result.pageUrl, license: result.license, credit: result.credit, openverseId: result.openverseId }),
     ),
-  search: (provider: "wikimedia" | "pexels", q: string) =>
+  search: (provider: "wikimedia" | "pexels" | "openverse", q: string) =>
     call<SearchResult[]>(`/api/search/${provider}?q=${encodeURIComponent(q)}`),
   uploadRecording: (slug: string, sceneId: string, file: File) =>
     call<{ project: Project; version: number }>(`/api/projects/${slug}/recording/${sceneId}?filename=${encodeURIComponent(file.name)}`, {
@@ -159,7 +176,14 @@ export const api = {
   tagMusic: (tag: Pick<MusicTrack, "file" | "title" | "artist" | "mood" | "attribution">) =>
     call<MusicTrack[]>("/api/music", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(tag) }),
   voiceSample: (voiceId: string, speed: number) => call<{ url: string }>("/api/voice-sample", post({ voiceId, speed })),
+  sarvamStatus: () => call<{ configured: boolean }>("/api/sarvam-status"),
   characters: () => call<CharacterLibrary>("/api/characters"),
+  animationStyles: () => call<AnimStyleLibrary>("/api/animation-styles"),
+  sfxLibrary: () => call<SfxEntry[]>("/api/sfx"),
+  sfxSearch: (q: string) => call<SfxResult[]>(`/api/sfx/search?q=${encodeURIComponent(q)}`),
+  sfxAdd: (openverseId: string, name?: string) => call<SfxEntry>("/api/sfx", post({ openverseId, name })),
+  sfxRemove: (id: string) => call<{ ok: true }>(`/api/sfx/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  styleReels: () => call<{ slug: string; reels: StyleReelInfo[] }>("/api/animation-styles/reels"),
   updateCharacter: (c: Pick<Character, "id" | "name" | "description">) =>
     call<CharacterLibrary>(`/api/characters/${c.id}`, {
       method: "PUT",
@@ -209,4 +233,32 @@ export type MusicTrack = {
   mood: string[];
   attribution: string | null;
   tagged: boolean;
+};
+
+// library/animation-styles/styles.json: the owner's "10 viral animation styles" guide as data.
+export type AnimStyle = {
+  id: string;
+  n: number;
+  name: string;
+  role: "base" | "restyle";
+  imagePrompt: string; // verbatim
+  motionPrompt: string; // verbatim
+  colors: [string, string];
+  scene: { look: string; world?: string; styleLine: string; preserve: string }; // derived, for other projects' scenes
+};
+export type AnimStyleLibrary = {
+  title: string;
+  steps: string[];
+  tip: string;
+  keep: string;
+  keepGloves: string;
+  sceneKeep: string;
+  compilationTitle: string;
+  styles: AnimStyle[];
+};
+
+export type StyleReelInfo = {
+  id: string; n: number; style: string; name: string; accent: string; animation: string;
+  video: string | null; renderedAt: number | null; sizeMB: number | null;
+  title: string; pinned: string; hashtags: string; description: string; instagram: string; narration: string;
 };

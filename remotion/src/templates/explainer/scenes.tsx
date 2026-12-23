@@ -518,6 +518,7 @@ export const CommentScene: React.FC<SceneProps> = ({ scene, projectPath }) => {
   const c = scene.comment!;
   const card = useEnter(4, 12);
   const bounce = Math.abs(Math.sin((frame / fps) * Math.PI * 1.6)) * 26;
+  const stacked = c.choices.reduce((n, x) => n + x.length, 0) > 22;
 
   return (
     <Stage scene={scene} projectPath={projectPath}>
@@ -554,7 +555,8 @@ export const CommentScene: React.FC<SceneProps> = ({ scene, projectPath }) => {
         />
       </div>
 
-      <div style={{ marginTop: 100, display: "flex", justifyContent: "center", gap: 40 }}>
+      {/* long choice pairs ("🎁 FREE AUDIT" + "📅 90-DAY ROADMAP") stack so neither runs off the frame */}
+      <div style={{ marginTop: 100, display: "flex", flexDirection: stacked ? "column" : "row", alignItems: "center", justifyContent: "center", gap: stacked ? 30 : 40 }}>
         {c.choices.map((choice, i) => {
           const pop = spring({ frame: frame - 18 - i * 8, fps, config: { damping: 9, mass: 0.6 } });
           const wiggle = Math.sin((frame + i * 11) / 6) * 3;
@@ -570,7 +572,7 @@ export const CommentScene: React.FC<SceneProps> = ({ scene, projectPath }) => {
                 color: i % 2 ? theme.textOnSecondary : theme.textOnAccent,
                 fontFamily: theme.headlineFont,
                 // long choices ("😬 MISSING OUT") shrink so the pair still fits across the frame
-                fontSize: Math.max(...c.choices.map((x) => x.length)) > 9 ? 60 : 84,
+                fontSize: stacked ? 68 : Math.max(...c.choices.map((x) => x.length)) > 9 ? 60 : 84,
                 lineHeight: 1,
                 whiteSpace: "nowrap",
                 transform: `scale(${pop}) rotate(${wiggle * pop}deg)`,
