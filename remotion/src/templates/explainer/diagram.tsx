@@ -119,7 +119,8 @@ const stateAt = (project: Project, sceneIndex: number) => {
   return { revealed, compares };
 };
 
-const cameraFor = (project: Project, sceneIndex: number, boxes: Map<string, Box>) => {
+// `floor`: lowest y the chart may use. Big pop captions sit higher than lower-third ones.
+const cameraFor = (project: Project, sceneIndex: number, boxes: Map<string, Box>, floor = 1560) => {
   const scene = project.scenes[sceneIndex];
   const { revealed, compares } = stateAt(project, sceneIndex);
   const ids = scene.diagram?.focus?.length ? scene.diagram.focus : [...revealed];
@@ -143,7 +144,7 @@ const cameraFor = (project: Project, sceneIndex: number, boxes: Map<string, Box>
   const tb = t && boxes.get(t.at);
   if (tb) focus.push({ x: tb.x, y: tb.y + tb.core + 20, w: TALLY_COLS * TALLY_CELL, h: rows(t.total, TALLY_COLS) * TALLY_CELL + 90, core: 0 });
   // a photo strip takes the lower part of the frame
-  return frameBoxes(focus.length ? focus : [...boxes.values()], scene.onScreenText ? 330 : 200, scene.strip?.length ? 1110 : 1560);
+  return frameBoxes(focus.length ? focus : [...boxes.values()], scene.onScreenText ? 330 : 200, scene.strip?.length ? Math.min(1110, floor) : floor);
 };
 
 const cueAt = (word: string | undefined, words: Word[] | undefined, fps: number, fallback: number) => {
@@ -168,8 +169,9 @@ export const DiagramScene: React.FC<SceneProps> = ({ scene, project, index, word
   const fresh = new Set(step.reveal ?? []);
   const prevIsDiagram = index > 0 && project.scenes[index - 1].kind === "diagram";
 
-  const target = cameraFor(project, index, boxes);
-  const from = prevIsDiagram ? cameraFor(project, index - 1, boxes) : { ...target, scale: target.scale * 0.9, tx: target.tx + (W * target.scale * 0.05) };
+  const floor = theme.captions.style === "lower-third" ? 1560 : 1920 - theme.captions.bottomOffset - theme.captions.fontSize * 2.4;
+  const target = cameraFor(project, index, boxes, floor);
+  const from = prevIsDiagram ? cameraFor(project, index - 1, boxes, floor) : { ...target, scale: target.scale * 0.9, tx: target.tx + (W * target.scale * 0.05) };
   const p = interpolate(frame, [0, CAMERA_FRAMES], [0, 1], { extrapolateRight: "clamp", easing: Easing.inOut(Easing.cubic) });
   const cam: Camera = {
     scale: from.scale + (target.scale - from.scale) * p,

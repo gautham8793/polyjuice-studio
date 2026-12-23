@@ -6,6 +6,7 @@ Usage:
 Exits 1 on errors; warnings are printed but don't fail. Includes the post-text rules from PUBLISHING.md.
 """
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -17,7 +18,7 @@ WORDS_PER_SECOND = 2.35  # Kokoro am_michael at speed 1.05, measured on the whal
 SHORT_SECONDS = (35, 60)
 MAX_ON_SCREEN_WORDS = 10
 # scene kinds each template may use between its hook and outro
-TEMPLATES = {"listicle": {"item"}, "analogy": {"character", "beat"}, "explainer": {"item", "scoreboard", "measure", "beat", "stats", "chart", "quiz", "comment", "diagram", "map"}, "cinematic": {"shot"}, "newsroom": {"beat", "stats", "chart", "comment", "map"}, "documentary": {"doc"}}
+TEMPLATES = {"listicle": {"item"}, "analogy": {"character", "beat"}, "explainer": {"postcard", "item", "scoreboard", "measure", "beat", "stats", "chart", "quiz", "comment", "diagram", "map", "roadmap", "ladder", "aida", "bab", "pas", "fw"}, "cinematic": {"shot"}, "newsroom": {"beat", "stats", "chart", "comment", "map"}, "documentary": {"doc"}}
 # documentary template: the fields each scene.doc layout needs
 DOC_LAYOUTS = {"title": ["text"], "chapter": ["chapter"], "date": ["date"], "photos": ["photos"], "logos": [], "crossed": ["items"], "stat": ["stat"], "statement": ["text"], "map": ["map"], "bars": ["bars"], "end": ["text"], "pillars": ["pillars"], "document": ["text"], "flow": ["nodes"], "versus": ["versus"], "ticks": ["items"], "constellation": ["logos"], "question": ["text"], "opener": ["stat"], "chart": ["chart"], "stack": [], "print": [], "queue": ["queue"], "route": ["route"], "receipt": ["receipt"], "dollar": ["dollars"]}
 DOC_ICONS = {"bank", "card", "smartphone", "phone", "house", "cash", "shop", "sms", "person", "coin", "vault", "lock", "newspaper", "chart", "globe", "office", "antenna", "document", "briefcase", "people", "qr", "laptop", "gavel", "piggy", "chip", "wafer", "machine", "factory", "plane", "server", "lens"}
@@ -210,7 +211,25 @@ def main() -> None:
             for it in (d.get("compare") or {}).get("items", []):
                 if it.get("value", 0) > 100:
                     warnings.append(f"{s.get('id')}: compare value {it['value']} is drawn as at most 100 icons")
-        if s.get("kind") == "map":
+        if s.get("kind") == "roadmap":
+            stop_ids = [st.get("id") for st in (project.get("roadmap") or {}).get("stops", [])]
+            r = s.get("roadmap") or {}
+            if not stop_ids:
+                errors.append(f"{s.get('id')}: roadmap scenes need a project-level 'roadmap' with stops")
+            elif r.get("stop") not in stop_ids:
+                errors.append(f"{s.get('id')}: roadmap refers to unknown stop '{r.get('stop')}'")
+            if r.get("cue"):
+                check_cue(s, r["cue"], warnings)
+        if s.get("kind") == "ladder":
+            level_ids = [lv.get("id") for lv in (project.get("ladder") or {}).get("levels", [])]
+            lad = s.get("ladder") or {}
+            if not level_ids:
+                errors.append(f"{s.get('id')}: ladder scenes need a project-level 'ladder' with levels")
+            elif lad.get("mode", "level") == "level" and lad.get("level") not in level_ids:
+                errors.append(f"{s.get('id')}: ladder refers to unknown level '{lad.get('level')}'")
+            for cue in filter(None, [lad.get("cue"), lad.get("priceCue")] + [c.get("cue") for c in lad.get("chips", [])]):
+                check_cue(s, cue, warnings)
+        if s.get("kind") == "map" or (s.get("kind") == "hook" and s.get("geo")):
             geo = s.get("geo") or {}
             map_dir = root_dir / "library" / "maps" / str(geo.get("map"))
             if not (map_dir / "map.json").exists():
@@ -224,12 +243,32 @@ def main() -> None:
                 for sid in named:
                     if sid not in state_ids:
                         errors.append(f"{s.get('id')}: unknown state '{sid}' (see {map_dir.relative_to(root_dir)}/{meta['layers']['states']})")
+                if geo.get("style") == "road":
+                    known = json.loads((map_dir / meta["layers"]["stops"]).read_text())
+                    routes = json.loads((map_dir / meta["layers"]["routes"]).read_text())
+                    for st in geo.get("stops", []):
+                        if st.get("id") not in known:
+                            errors.append(f"{s.get('id')}: unknown stop '{st.get('id')}' (see {map_dir.relative_to(root_dir)}/{meta['layers']['stops']})")
+                    if geo.get("mode", "day") == "day" and str(geo.get("day")) not in routes:
+                        errors.append(f"{s.get('id')}: day '{geo.get('day')}' not in {map_dir.relative_to(root_dir)}/{meta['layers']['routes']}")
             cues = [h.get("cue") for h in geo.get("highlight", [])] + [p.get("cue") for p in geo.get("pins", [])]
+            cues += [st.get("cue") for st in geo.get("stops", [])] + list(geo.get("dayCues", []))
             cues += [(geo.get("photo") or {}).get("cue")]
             for cue in filter(None, cues):
                 check_cue(s, cue, warnings)
             if geo.get("photo") and not s.get("visual", {}).get("asset"):
                 warnings.append(f"{s.get('id')}: map 'photo' fades into visual.asset, but there is none")
+        if s.get("postcard"):
+            pc = s["postcard"]
+            for pl in pc.get("places", []):
+                ph = pl.get("photo") or ""
+                full = root_dir / ph if ph.startswith(("projects/", "library/")) else project_dir / ph
+                if not full.exists():
+                    errors.append(f"{s.get('id')}: postcard photo not found: {ph}")
+                if pl.get("cue"):
+                    check_cue(s, pl["cue"], warnings)
+            if (pc.get("counter") or {}).get("cue"):
+                check_cue(s, pc["counter"]["cue"], warnings)
         if s.get("hemicycle"):
             h = s["hemicycle"]
             if not 0 < h.get("highlight", 0) <= h.get("total", 0):
@@ -400,6 +439,14 @@ def main() -> None:
             errors.append(f"{sid}: visual.type must be one of {sorted(VISUAL_TYPES)}")
         if visual.get("type") in ("photo", "illustration") and not (visual.get("asset") or visual.get("aiPrompt")):
             warnings.append(f"{sid}: no asset and no aiPrompt")
+        if visual.get("animStyle"):
+            styles_file = CONTENT_ROOT / "library" / "animation-styles" / "styles.json"
+            known = {x["id"] for x in json.loads(styles_file.read_text())["styles"]} if styles_file.exists() else set()
+            if visual["animStyle"] not in known:
+                warnings.append(f"{sid}: unknown visual.animStyle '{visual['animStyle']}' (see library/animation-styles/styles.json)")
+        for fx in s.get("sfx") or []:
+            if not (CONTENT_ROOT / "library" / "sfx" / f"{fx.get('sound')}.wav").exists():
+                errors.append(f"{sid}: sfx sound '{fx.get('sound')}' not in library/sfx/")
         if project.get("style") == "photo-mix" and visual.get("type") == "photo" and not visual.get("searchTerms") and not visual.get("asset"):
             warnings.append(f"{sid}: add visual.searchTerms for stock-photo search")
         asset_root = CONTENT_ROOT if str(visual.get("asset", "")).startswith("library/") else project_dir
@@ -420,6 +467,19 @@ def main() -> None:
     for s in scenes:
         if s.get("recording") and not (project_dir / s["recording"]).exists():
             errors.append(f"{s.get('id')}: recording file not found: {s['recording']}")
+
+    voice = project.get("voice") or {}
+    vid = str(voice.get("voiceId", ""))
+    if vid.startswith("sarvam-") or voice.get("transcription") == "sarvam":
+        if vid.startswith("sarvam-") and not re.fullmatch(r"sarvam-v[34]-[a-z_]+", vid):
+            errors.append(f"voice id '{vid}' should be sarvam-v3-<speaker> or sarvam-v4-<persona>")
+        key_file = Path(__file__).resolve().parent.parent / "secrets" / "sarvam.json"
+
+        if not os.environ.get("SARVAM_API_KEY") and not key_file.is_file():
+            warnings.append("voice uses Sarvam but secrets/sarvam.json is missing — Generate voice will fail")
+        for s in scenes:
+            if len(s.get("ttsText") or s.get("narration", "")) > 2500:
+                warnings.append(f"{s.get('id')}: over 2,500 characters — Sarvam voices it in several requests")
 
     music = project.get("music")
     if music:

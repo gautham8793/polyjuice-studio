@@ -1,7 +1,7 @@
-import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { ArgonScene } from "../../components/ArgonArt";
 import { EmphasisText } from "../../components/EmphasisText";
-import { ReadabilityGradient, SceneVisual } from "../../components/SceneVisual";
+import { assetSrc, ReadabilityGradient, SceneVisual } from "../../components/SceneVisual";
 import { useTheme } from "../../theme";
 import { cueFrame, Portraits } from "../../components/Portraits";
 import { HookArt } from "../../components/BlueprintArt";
@@ -14,6 +14,28 @@ const useEnter = (delay: number) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   return spring({ frame: frame - delay, fps, config: { damping: 13, mass: 0.7 } });
+};
+
+// A brand logo popping in on a white card near the top of the hook.
+const HookLogo: React.FC<{ asset: string; projectPath: string }> = ({ asset, projectPath }) => {
+  const frame = useCurrentFrame();
+  const enter = spring({ frame: frame - 2, fps: 30, config: { damping: 11, mass: 0.7 } });
+  return (
+    <AbsoluteFill style={{ justifyContent: "flex-start", alignItems: "center", paddingTop: 190 }}>
+      <div
+        style={{
+          backgroundColor: "#FFFFFF",
+          borderRadius: 28,
+          padding: "26px 48px",
+          boxShadow: "0 18px 50px rgba(0,0,0,0.45)",
+          transform: `scale(${0.5 + 0.5 * enter}) rotate(${(1 - enter) * -8}deg)`,
+          opacity: Math.min(1, enter * 2),
+        }}
+      >
+        <Img src={staticFile(assetSrc(asset, projectPath))} style={{ width: 460, display: "block" }} />
+      </div>
+    </AbsoluteFill>
+  );
 };
 
 export const HookScene: React.FC<SceneProps> = ({ scene, projectPath, words: spoken }) => {
@@ -29,19 +51,20 @@ export const HookScene: React.FC<SceneProps> = ({ scene, projectPath, words: spo
       <SceneVisual visual={scene.visual} projectPath={projectPath} label="Hook" mapPlacement="background" />
       {drawn ? <HookArt questions={scene.scribbles} /> : <AbsoluteFill style={{ backgroundColor: "rgba(0,0,0,0.45)" }} />}
       {scene.portraits?.length ? <Portraits portraits={scene.portraits} words={spoken} top={300} size={330} /> : null}
+      {scene.logo ? <HookLogo asset={scene.logo.asset} projectPath={projectPath} /> : null}
       <AbsoluteFill
         style={
           drawn
             ? { justifyContent: "flex-start", alignItems: "center", padding: "330px 70px 0" }
             : scene.titlePosition === "lower"
               ? { justifyContent: "flex-start", alignItems: "center", padding: "1060px 70px 0" }
-              : { justifyContent: "center", alignItems: "center", padding: "0 70px", paddingBottom: 260, paddingTop: scene.portraits?.length ? 640 : 0 }
+              : { justifyContent: "center", alignItems: "center", padding: "0 70px", paddingBottom: 260, paddingTop: scene.portraits?.length ? 640 : scene.logo ? 200 : 0 }
         }
       >
         <div
           style={{
             fontFamily: theme.headlineFont,
-            fontSize: 190,
+            fontSize: scene.logo ? 160 : 190,
             lineHeight: 1.0,
             textAlign: "center",
             textTransform: "uppercase",
@@ -221,18 +244,20 @@ export const OutroScene: React.FC<SceneProps> = ({ scene, projectPath, words }) 
       >
         <EmphasisText text={scene.onScreenText} emphasisColor={theme.secondary} />
       </div>
-      <div
-        style={{
-          marginTop: 50,
-          fontFamily: theme.bodyFont,
-          fontWeight: 900,
-          fontSize: 56,
-          color: theme.textOnAccent,
-          opacity: interpolate(frame, [10, 25], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }),
-        }}
-      >
-        {theme.handle}
-      </div>
+      {scene.outroStyle !== "plain" && (
+        <div
+          style={{
+            marginTop: 50,
+            fontFamily: theme.bodyFont,
+            fontWeight: 900,
+            fontSize: 56,
+            color: theme.textOnAccent,
+            opacity: interpolate(frame, [10, 25], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }),
+          }}
+        >
+          {theme.handle}
+        </div>
+      )}
     </AbsoluteFill>
   );
 };

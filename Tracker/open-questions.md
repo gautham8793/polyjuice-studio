@@ -19,3 +19,9 @@
 | # | Question | Proposal | Status |
 |---|---|---|---|
 | Q10 | Temple full film: is the expanded narration and provisional hook A approved for production? | Review the 43-scene / 1,138-word draft in the dashboard Script tab; three hook alternatives are in `projects/2026-11-temple-brain-blood-flow/script.md`. Owner approval is recorded in the dashboard before images, voice, music or renders. | Pending owner script review — 8 Nov 2026 |
+
+## Voice providers — 23 November 2026
+
+| # | Question | Proposal | Status |
+|---|---|---|---|
+| Q11 | Add Sarvam AI (Indian TTS/STT) as a voice and captions option? | Opt-in only, per project: `voice.engine: "sarvam"` (Bulbul v3 / v4-flash) and/or `voice.transcription: "sarvam"` (Saaras v4 text on whisper.cpp timings, since Sarvam has no word timestamps). Used only when the owner says "do the voice / transcription through Sarvam". Kokoro + Google + whisper stay the defaults. Key in `secrets/sarvam.json` on this machine (owner's key; whether members share it follows Q7's pattern, not yet agreed) | Built 23 Nov 2026 — owner asked for it; key sharing open |

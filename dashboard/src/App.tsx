@@ -4,8 +4,12 @@ import { sceneStarts } from "../../remotion/src/templates/SceneVideo";
 import type { Brand, Project, Scene } from "../../remotion/src/types";
 import { CharactersPanel } from "./CharactersPanel";
 import { scenePrompt } from "./prompts";
-import { api, type CharacterLibrary, type LoadedProject, type ProjectSummary, type RenderJob, type SyncReport, type SyncStatus, type TeamUpdate, type Workspace } from "./api";
+import { api, type AnimStyleLibrary, type CharacterLibrary, type SfxEntry, type LoadedProject, type ProjectSummary, type RenderJob, type SyncReport, type SyncStatus, type TeamUpdate, type Workspace } from "./api";
 import { summarize, SyncButton } from "./SyncButton";
+import { Overview } from "./Overview";
+import { Toolkit } from "./Toolkit";
+import { AnimStyles } from "./AnimStyles";
+import { SfxLibrary } from "./SfxLibrary";
 import { Preview } from "./Preview";
 import { SceneCard } from "./SceneCard";
 import { SearchModal } from "./SearchModal";
@@ -23,11 +27,17 @@ import { TeamPanel, WhoAreYou } from "./TeamPanel";
 type SaveState = "saved" | "unsaved" | "saving" | "error";
 type Log = { title: string; text: string; ok: boolean } | null;
 
-const slugFromHash = () => decodeURIComponent(location.hash.replace(/^#\/?/, "")) || null;
+// #/toolkit (Motion toolkit) and #/styles (Animation styles) are pages, not projects
+const TOOLKIT = "toolkit";
+const STYLES = "styles";
+const SFX = "sfx";
+const routeFromHash = () => decodeURIComponent(location.hash.replace(/^#\/?/, "")) || null;
+const slugFromHash = () => { const r = routeFromHash(); return r === TOOLKIT || r === STYLES || r === SFX ? null : r; };
 
 export const App: React.FC = () => {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [slug, setSlug] = useState<string | null>(slugFromHash());
+  const [page, setPage] = useState<string | null>(routeFromHash());
   const [loaded, setLoaded] = useState<LoadedProject | null>(null);
   const [project, setProject] = useState<Project | null>(null);
   const [brand, setBrand] = useState<Brand | null>(null);
@@ -50,8 +60,12 @@ export const App: React.FC = () => {
     loadSync(true); // then ask the shared repo what's new, which can take a moment
   }, [loadSync]);
   const [characterLib, setCharacterLib] = useState<CharacterLibrary | null>(null);
+  const [animLib, setAnimLib] = useState<AnimStyleLibrary | null>(null);
+  const [sfxLib, setSfxLib] = useState<SfxEntry[] | null>(null);
   useEffect(() => {
     api.characters().then(setCharacterLib).catch(() => setCharacterLib(null));
+    api.animationStyles().then(setAnimLib).catch(() => setAnimLib(null));
+    api.sfxLibrary().then(setSfxLib).catch(() => setSfxLib(null));
     api.getBrand().then(setBrand).catch(() => setBrand(null));
   }, []);
   const player = useRef<PlayerRef>(null);
@@ -77,15 +91,12 @@ export const App: React.FC = () => {
   };
 
   useEffect(() => {
-    const onHash = () => setSlug(slugFromHash());
+    const onHash = () => { setSlug(slugFromHash()); setPage(routeFromHash()); };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  // Open the most recent project if none is selected.
-  useEffect(() => {
-    if (!slug && projects.length) location.hash = `/${projects[0].slug}`;
-  }, [slug, projects]);
+  // No project in the URL (#/) shows the Overview home page.
 
   // mtime of project.json when we last loaded/saved it — saves are refused if the file moved on.
   const version = useRef(0);
@@ -115,7 +126,10 @@ export const App: React.FC = () => {
   }, [slug, saveState, reload, refreshList, loadSync, loadMe]);
 
   useEffect(() => {
-    if (!slug) return;
+    if (!slug) {
+      refreshList(); // the Overview shows everyone's latest status
+      return;
+    }
     setLoaded(null);
     setProject(null);
     setLog(null);
@@ -292,6 +306,22 @@ export const App: React.FC = () => {
         <div className="brand-mark">
           <span className="dot" /> Video Studio
         </div>
+        <a href="#/" className={`overview-link ${slug || page === TOOLKIT || page === STYLES || page === SFX ? "" : "active"}`}>
+          <span aria-hidden>▦</span> Overview
+        </a>
+        {/* separate app: npm run trends (trend-room/) */}
+        <a href="http://localhost:3300" target="_blank" rel="noreferrer" className="overview-link">
+          <span aria-hidden>↗</span> Trend Room
+        </a>
+        <a href="#/toolkit" className={`overview-link ${page === TOOLKIT ? "active" : ""}`}>
+          <span aria-hidden>✦</span> Motion toolkit
+        </a>
+        <a href="#/styles" className={`overview-link ${page === STYLES ? "active" : ""}`}>
+          <span aria-hidden>◐</span> Animation styles
+        </a>
+        <a href="#/sfx" className={`overview-link ${page === SFX ? "active" : ""}`}>
+          <span aria-hidden>♪</span> Sound effects
+        </a>
         <Sidebar
           projects={projects}
           workspace={workspace}
@@ -312,7 +342,15 @@ export const App: React.FC = () => {
       </aside>
 
       <main className="main">
-        {!project || !loaded || !preview ? (
+        {page === TOOLKIT ? (
+          <Toolkit projects={projects} />
+        ) : page === STYLES ? (
+          <AnimStyles />
+        ) : page === SFX ? (
+          <SfxLibrary library={sfxLib} onLibrary={setSfxLib} />
+        ) : !slug ? (
+          <Overview projects={projects} members={members} me={me} />
+        ) : !project || !loaded || !preview ? (
           <div className="empty-state">{projects.length ? "Loading…" : "No projects yet. Run /new-video in Claude Code."}</div>
         ) : (
           <>
@@ -508,6 +546,8 @@ export const App: React.FC = () => {
                     prompt={scenePrompt(project, scene, characterLib)}
                     character={characterLib?.characters.find((c) => c.id === scene.character)}
                     illustrated={project.style === "illustrated"}
+                    animStyles={animLib}
+                    sfxLibrary={sfxLib}
                   />
                 ))}
               </section>

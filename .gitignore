@@ -22,6 +22,8 @@ node_modules/
 .venv/
 tools/models/
 tools/bin/
+# Third-party engines cloned from GitHub (explainer-video is ~430 MB with its own .git)
+/third_party/
 __pycache__/
 *.pyc
 .DS_Store
