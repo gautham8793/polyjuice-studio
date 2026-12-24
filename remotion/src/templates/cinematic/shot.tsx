@@ -7,8 +7,10 @@ import { assetSrc } from "../../components/SceneVisual";
 import { useTheme } from "../../theme";
 import type { Pt, Shot, ShotFx, ShotLabel, ShotLayer, Word } from "../../types";
 import type { SceneProps } from "../listicle/scenes";
-import { Bars, BrandCard, Card, QuoteCard, ShotSfx, Stats, Timeline, Tracker } from "./overlays";
+import { Bars, BrandCard, Card, QuoteCard, ShotSfx, Stats, Table, Timeline, Tracker } from "./overlays";
 import { EASE, startFrame, TONES } from "./timing";
+import { Place, Points, Route, Teaser } from "./travel";
+import { Board, Grain, Reveal, Stamp, Thumb, Warning } from "./crime";
 
 type Cam = { zoom: number; x: number; y: number };
 
@@ -609,10 +611,15 @@ export const ShotScene: React.FC<SceneProps> = ({ scene, projectPath, words }) =
           <Fx key={`f${i}`} fx={f} cam={cam} projectPath={projectPath} words={words} />
         ))}
       </AbsoluteFill>
+      {shot.board && <Board data={shot.board} words={words} projectPath={projectPath} />}
       {shot.tint && <Tint tint={shot.tint} />}
       {/* cinematic vignette, plus a soft dark band under the subtitles */}
       <AbsoluteFill style={{ background: "radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0,0,0,0.6) 100%)" }} />
       <AbsoluteFill style={{ background: "linear-gradient(180deg, transparent 78%, rgba(0,0,0,0.5) 100%)" }} />
+      {shot.route && <Route data={shot.route} cam={cam} words={words} />}
+      {shot.points && <Points data={shot.points} words={words} />}
+      {shot.teaser && <Teaser data={shot.teaser} projectPath={projectPath} words={words} />}
+      {shot.place && <Place data={shot.place} />}
       {shot.labels?.map((l, i) => (
         <Label key={i} label={l} index={i} target={targetOf(l)} words={words} />
       ))}
@@ -622,10 +629,16 @@ export const ShotScene: React.FC<SceneProps> = ({ scene, projectPath, words }) =
       {shot.stats && <Stats data={shot.stats} words={words} />}
       {shot.bars && <Bars data={shot.bars} words={words} />}
       {shot.timeline && <Timeline data={shot.timeline} words={words} />}
+      {shot.table && <Table data={shot.table} words={words} />}
       {shot.quote && <QuoteCard data={shot.quote} words={words} />}
       {shot.sfx && <ShotSfx data={shot.sfx} words={words} />}
       {shot.title && <Title title={shot.title} words={words} />}
       {shot.brand && <BrandCard data={shot.brand} words={words} />}
+      {shot.stamp && <Stamp data={shot.stamp} words={words} />}
+      {shot.reveal && <Reveal data={shot.reveal} words={words} />}
+      {shot.thumb && <Thumb data={shot.thumb} />}
+      {shot.warning && <Warning data={shot.warning} />}
+      {shot.grain ? <Grain strength={shot.grain} /> : null}
     </AbsoluteFill>
   );
 };

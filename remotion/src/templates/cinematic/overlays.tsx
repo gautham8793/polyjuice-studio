@@ -129,20 +129,23 @@ export const Bars: React.FC<Props<NonNullable<Shot["bars"]>>> = ({ data, words }
   const s0 = startFrame(data, words, fps, 10);
   const H = 420;
   return (
-    <AbsoluteFill style={{ justifyContent: "center", alignItems: "flex-end", padding: "0 160px" }}>
+    <AbsoluteFill style={{ justifyContent: "center", alignItems: data.side === "left" ? "flex-start" : data.side === "center" ? "center" : "flex-end", padding: "0 160px" }}>
       <div style={{ padding: "30px 40px 26px", borderRadius: 22, backgroundColor: "rgba(8, 8, 20, 0.8)", border: "2px solid #ffffff22" }}>
         {data.title && <div style={{ fontFamily: theme.bodyFont, fontWeight: 800, fontSize: 30, letterSpacing: 4, color: "#cfd6e6", textTransform: "uppercase", marginBottom: 20 }}>{data.title}</div>}
         <div style={{ display: "flex", alignItems: "flex-end", gap: 34, height: H }}>
           {data.items.map((b, i) => {
             const grow = interpolate(frame, [s0 + i * 4, s0 + i * 4 + (b.highlight ? 40 : 20)], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: EASE.out });
-            const color = b.highlight ? "#FF4D6A" : "#4FA8FF";
+            const color = b.highlight ? (b.display ? TONES.gold : "#FF4D6A") : "#4FA8FF";
             const shake = b.highlight && grow > 0.95 ? Math.sin(frame * 1.7) * 2 : 0;
             return (
               <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
+                {b.display && (
+                  <div style={{ fontFamily: theme.headlineFont, fontSize: 40, color: b.highlight ? color : "#fff", opacity: grow, whiteSpace: "nowrap" }}>{b.display}</div>
+                )}
                 <div
                   style={{
-                    width: 74,
-                    height: Math.max(4, H * 0.9 * b.value * grow),
+                    width: b.display ? 120 : 74,
+                    height: Math.max(4, H * (b.display ? 0.74 : 0.9) * b.value * grow),
                     borderRadius: "10px 10px 4px 4px",
                     background: `linear-gradient(180deg, ${color}, ${color}66)`,
                     boxShadow: b.highlight ? `0 0 30px ${color}` : "none",
@@ -165,8 +168,9 @@ export const Tracker: React.FC<{ data: NonNullable<Shot["tracker"]> }> = ({ data
   const theme = useTheme();
   const fade = interpolate(frame, [0, 12], [0, 1], { extrapolateRight: "clamp" });
   const tall = H > W; // Shorts: centered below the top UI
+  const compact = data.items.length > 6; // many chapters: smaller pills so they clear the corner watermark
   return (
-    <div style={{ position: "absolute", top: tall ? 220 : 60, left: tall ? 0 : 70, right: tall ? 0 : undefined, justifyContent: "center", display: "flex", gap: 14, opacity: fade }}>
+    <div style={{ position: "absolute", top: tall ? 220 : compact ? 44 : 60, left: tall ? 0 : compact ? 50 : 70, right: tall ? 0 : undefined, justifyContent: "center", display: "flex", gap: compact ? 8 : 14, opacity: fade }}>
       {data.items.map((it, i) => {
         const active = i === data.active;
         const done = i < data.active;
@@ -176,15 +180,15 @@ export const Tracker: React.FC<{ data: NonNullable<Shot["tracker"]> }> = ({ data
             style={{
               display: "flex",
               alignItems: "center",
-              gap: 10,
-              padding: "10px 18px",
+              gap: compact ? 7 : 10,
+              padding: compact ? "6px 12px" : "10px 18px",
               borderRadius: 999,
               backgroundColor: active ? `${theme.accent}30` : "rgba(8, 8, 20, 0.7)",
               border: `2px solid ${active ? theme.accent : done ? "#4FA8FF" : "#ffffff30"}`,
               boxShadow: active ? `0 0 20px ${theme.accent}88` : "none",
               fontFamily: theme.bodyFont,
               fontWeight: 800,
-              fontSize: 26,
+              fontSize: compact ? 20 : 26,
               color: active ? "#fff" : done ? "#cfe3ff" : "#ffffff80",
             }}
           >
@@ -258,14 +262,14 @@ export const BrandCard: React.FC<Props<NonNullable<Shot["brand"]>>> = ({ data, w
   return (
     <AbsoluteFill style={{ justifyContent: "center", alignItems: "center", flexDirection: "column", gap: 26 }}>
       <Img
-        src={staticFile("brand/logo/polyjuice-logo-round-transparent.png")}
-        style={{ width: 260, height: 260, opacity: k(0), transform: `scale(${(0.9 + 0.1 * k(0)) * breathe})`, filter: "drop-shadow(0 0 40px rgba(124, 92, 255, 0.45))" }}
+        src={staticFile(theme.logo)}
+        style={{ width: 260, height: 260, opacity: k(0), transform: `scale(${(0.9 + 0.1 * k(0)) * breathe})`, filter: `drop-shadow(0 0 40px ${theme.accent}73)` }}
       />
-      <div style={{ fontFamily: theme.headlineFont, fontSize: 84, color: "#fff", textTransform: "uppercase", letterSpacing: interpolate(k(8), [0, 1], [16, 4]), opacity: k(8), filter: `blur(${(1 - k(8)) * 8}px)`, textAlign: "center", lineHeight: 1.05 }}>
+      <div style={{ fontFamily: theme.headlineFont, fontSize: 84, color: theme.text, textTransform: "uppercase", letterSpacing: interpolate(k(8), [0, 1], [16, 4]), opacity: k(8), filter: `blur(${(1 - k(8)) * 8}px)`, textAlign: "center", lineHeight: 1.05 }}>
         {theme.channelName}
       </div>
       <div style={{ height: 4, width: 240 * k(14), background: theme.accent, boxShadow: `0 0 14px ${theme.accent}` }} />
-      <div style={{ fontFamily: theme.bodyFont, fontWeight: 700, fontSize: 38, color: "#cfd6e6", letterSpacing: 2, opacity: k(18) }}>{theme.handle}</div>
+      <div style={{ fontFamily: theme.bodyFont, fontWeight: 700, fontSize: 38, color: `${theme.text}AA`, letterSpacing: 2, opacity: k(18) }}>{theme.handle}</div>
       {data.line && <div style={{ fontFamily: theme.bodyFont, fontWeight: 800, fontSize: 42, color: theme.accent, marginTop: 30, opacity: k(30), textAlign: "center", padding: "0 80px" }}>{data.line}</div>}
     </AbsoluteFill>
   );
@@ -286,5 +290,55 @@ export const ShotSfx: React.FC<Props<ShotSound[]>> = ({ data, words }) => {
         );
       })}
     </>
+  );
+};
+
+// Comparison table: header first, then each row slides in on its cue; one column can be lit.
+export const Table: React.FC<Props<NonNullable<Shot["table"]>>> = ({ data, words }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const theme = useTheme();
+  const s0 = startFrame(data, words, fps, 6);
+  const head = interpolate(frame, [s0, s0 + 16], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: EASE.out });
+  const n = data.columns.length;
+  const first = 420;
+  const col = Math.min(330, Math.floor((1500 - first) / Math.max(1, n - 1)));
+  const align = data.side === "left" ? "flex-start" : data.side === "right" ? "flex-end" : "center";
+  return (
+    <AbsoluteFill style={{ justifyContent: "center", alignItems: align, padding: "0 130px 60px" }}>
+      <div style={{ padding: "30px 36px", borderRadius: 24, backgroundColor: "rgba(8, 10, 22, 0.86)", border: "2px solid #ffffff22", boxShadow: "0 20px 60px rgba(0,0,0,0.5)", opacity: head, transform: `translateY(${(1 - head) * 24}px)` }}>
+        {data.title && <div style={{ fontFamily: theme.bodyFont, fontWeight: 800, fontSize: 30, letterSpacing: 5, color: theme.accent, textTransform: "uppercase", marginBottom: 18 }}>{data.title}</div>}
+        <div style={{ display: "flex", borderBottom: `3px solid ${theme.accent}`, paddingBottom: 14 }}>
+          {data.columns.map((c, j) => (
+            <div key={j} style={{ width: j === 0 ? first : col, textAlign: j === 0 ? "left" : "center", fontFamily: theme.headlineFont, fontSize: 40, color: j === data.highlight ? theme.accent : "#fff", textTransform: "uppercase", letterSpacing: 1 }}>{c}</div>
+          ))}
+        </div>
+        {data.rows.map((r, i) => {
+          const r0 = startFrame(r, words, fps, s0 + 14 + i * 10);
+          const k = spring({ frame: frame - r0, fps, config: { damping: 16, mass: 0.7 } });
+          if (frame < r0) return <div key={i} style={{ height: 86 }} />;
+          return (
+            <div key={i} style={{ display: "flex", alignItems: "center", height: 86, borderBottom: "1px solid #ffffff1c", opacity: k, transform: `translateX(${(1 - k) * -30}px)` }}>
+              {r.cells.map((c, j) => (
+                <div
+                  key={j}
+                  style={{
+                    width: j === 0 ? first : col,
+                    textAlign: j === 0 ? "left" : "center",
+                    fontFamily: j === 0 ? theme.bodyFont : theme.headlineFont,
+                    fontWeight: 800,
+                    fontSize: j === 0 ? 32 : 44,
+                    color: j === 0 ? "#cfd6e6" : j === data.highlight ? theme.accent : "#fff",
+                    textShadow: j === data.highlight ? `0 0 18px ${theme.accent}88` : undefined,
+                  }}
+                >
+                  {c}
+                </div>
+              ))}
+            </div>
+          );
+        })}
+      </div>
+    </AbsoluteFill>
   );
 };
