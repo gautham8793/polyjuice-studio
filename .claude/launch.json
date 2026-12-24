@@ -3,12 +3,22 @@
   "configurations": [
     {
       "name": "dashboard",
-      "runtimeExecutable": "npm",
+      "runtimeExecutable": "/bin/zsh",
       "runtimeArgs": [
-        "run",
-        "dashboard"
+        "-lc",
+        "npm run dashboard"
       ],
       "port": 3200,
+      "autoPort": true
+    },
+    {
+      "name": "trend-room",
+      "runtimeExecutable": "/bin/zsh",
+      "runtimeArgs": [
+        "-lc",
+        "npm run trends"
+      ],
+      "port": 3300,
       "autoPort": true
     },
     {
@@ -16,7 +26,7 @@
       "runtimeExecutable": "sh",
       "runtimeArgs": [
         "-c",
-        "cd remotion && npx remotion studio src/index.ts --port 3123 --no-open"
+        "export PATH=\"$HOME/.local/node/bin:$PATH\"; cd remotion && npx remotion studio src/index.ts --port 3123 --no-open"
       ],
       "port": 3123
     },
