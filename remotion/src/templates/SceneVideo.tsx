@@ -1,7 +1,7 @@
 // The engine every template renders through: lays scenes out back-to-back by their voice
 // length, adds captions, voice, ducked music and the persistent chrome. Templates differ only
 // in which scene kinds they use (listicle: hook/item/outro, analogy: hook/character/beat/outro,
-// explainer: hook/item/scoreboard/measure/beat/diagram/map/outro, newsroom: hook/beat/comment/outro
+// explainer: hook/item/scoreboard/measure/beat/diagram/map/roadmap/outro, newsroom: hook/beat/comment/outro
 // drawn in the news layout).
 import { AbsoluteFill, Audio, type CalculateMetadataFunction, getRemotionEnvironment, interpolate, prefetch, Sequence, staticFile, useCurrentFrame, CanvasImage } from "remotion";
 import { useEffect } from "react";
@@ -10,10 +10,65 @@ import { BackgroundMusic } from "../components/BackgroundMusic";
 import { Captions } from "../components/Captions";
 import { Chrome, PunchIn } from "../components/Chrome";
 import { resolveTheme, ThemeProvider } from "../theme";
-import type { Brand, Branding, Project, Timeline, TimelineScene } from "../types";
+import type { Brand, Branding, Project, SceneSound, Timeline, TimelineScene } from "../types";
 import { BeatScene, CharacterScene } from "./analogy/scenes";
 import { DiagramScene } from "./explainer/diagram";
 import { MapScene } from "./explainer/map";
+import { LadderScene } from "./explainer/ladder";
+import { AidaScene } from "./explainer/aida";
+import { BabScene } from "./explainer/bab";
+import { PasScene } from "./explainer/pas";
+import { FwScene } from "./explainer/fw";
+import { BrandStoryScene } from "./explainer/brandstory";
+import { KineticScene } from "./explainer/kinetic";
+import { ChatScene } from "./explainer/chat";
+import { NewsScene } from "./explainer/news";
+import { CineScene } from "./explainer/cine";
+import { ComicScene } from "./explainer/comic";
+import { DescentScene } from "./explainer/descent";
+import { RetroScene } from "./explainer/retro";
+import { FridgeScene } from "./explainer/fridge";
+import { SketchScene } from "./explainer/sketch";
+import { ViewfinderScene } from "./explainer/viewfinder";
+import { WasherScene } from "./explainer/washer";
+import { PaintWallScene } from "./explainer/paintwall";
+import { AtmScene } from "./explainer/atm";
+import { SignalScene } from "./explainer/signal";
+import { SeriesScene } from "./explainer/series";
+import { BoardScene } from "./explainer/board";
+import { CassetteScene } from "./explainer/cassette";
+import { StoryScene } from "./explainer/story";
+import { GiftScene } from "./explainer/gift";
+import { SpeedScene } from "./explainer/speed";
+import { ChaiScene } from "./explainer/chai";
+import { SlamScene } from "./explainer/slambook";
+import { JewelScene } from "./explainer/jewelbox";
+import { AlbumScene } from "./explainer/album";
+import { ParcelScene } from "./explainer/parcel";
+import { ReceiptScene } from "./explainer/receipt";
+import { MilestoneScene } from "./explainer/milestone";
+import { BlueprintScene } from "./explainer/blueprint";
+import { DashScene } from "./explainer/dashboard";
+import { MagazineScene } from "./explainer/magazine";
+import { GroupChatScene } from "./explainer/groupchat";
+import { DhadkanScene } from "./explainer/dhadkan";
+import { MirrorScene } from "./explainer/mirror";
+import { EyeChartScene } from "./explainer/eyechart";
+import { AssemblyScene } from "./explainer/assembly";
+import { WristwatchScene } from "./explainer/wristwatch";
+import { VendingScene } from "./explainer/vending";
+import { CvScene } from "./explainer/cvdesk";
+import { EdScene } from "./explainer/editdesk";
+import { PpScene } from "./explainer/photodesk";
+import { IvScene } from "./explainer/invitedesk";
+import { WsScene } from "./explainer/websitedesk";
+import { VaScene } from "./explainer/assistantdesk";
+import { MistakesScene } from "./explainer/mistakes";
+import { TerminalScene } from "./explainer/terminal";
+import { AdmiveraScene } from "./explainer/admivera";
+import { RaceScene } from "./explainer/race";
+import { RoadmapScene } from "./explainer/roadmap";
+import { PostcardScene } from "./explainer/postcard";
 import { ChartScene, CommentScene, MeasureScene, QuizScene, ScoreboardScene, StatsScene } from "./explainer/scenes";
 import { ShotScene } from "./cinematic/shot";
 import { HookScene, ItemScene, OutroScene } from "./listicle/scenes";
@@ -90,6 +145,13 @@ const SCENE_COMPONENTS = {
   comment: CommentScene,
   diagram: DiagramScene,
   map: MapScene,
+  roadmap: RoadmapScene,
+  postcard: PostcardScene,
+  ladder: LadderScene,
+  aida: AidaScene,
+  bab: BabScene,
+  pas: PasScene,
+  fw: FwScene,
   shot: ShotScene,
   doc: DocScene,
   outro: OutroScene,
@@ -196,6 +258,21 @@ const DocumentaryVideo: React.FC<VideoProps> = ({ project, timeline, brand, proj
   );
 };
 
+// Per-scene opt-in SFX: each plays once from its time (seconds into the scene) or its cue word.
+const SceneSfx: React.FC<{ sounds: SceneSound[]; words: { text: string; start: number }[] }> = ({ sounds, words }) => (
+  <>
+    {sounds.map((s, i) => {
+      const cueWord = s.cue ? words.find((w) => w.text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "").startsWith(s.cue!.toLowerCase())) : undefined;
+      const from = Math.max(0, Math.round((cueWord?.start ?? s.at ?? 0) * FPS));
+      return (
+        <Sequence key={i} from={from} layout="none" name={`sfx ${s.sound}`}>
+          <Audio src={staticFile(`library/sfx/${s.sound}.wav`)} volume={s.volume ?? 0.6} />
+        </Sequence>
+      );
+    })}
+  </>
+);
+
 export const SceneVideo: React.FC<VideoProps> = (props) =>
   props.project.template === "documentary" ? <DocumentaryVideo {...props} /> : <ClassicVideo {...props} />;
 
@@ -222,7 +299,8 @@ const ClassicVideo: React.FC<VideoProps> = ({ project, timeline, brand, projectP
             const t = timing.get(scene.id);
             if (!t) return null;
             const frames = sceneFrames(t);
-            const SceneComponent = (project.template === "newsroom" ? NEWSROOM_COMPONENTS : SCENE_COMPONENTS)[scene.kind];
+            // a hook with `ladder` (mode "teaser") opens on the value-ladder staircase
+            const SceneComponent = (scene as any).va ? VaScene : (scene as any).ws ? WsScene : (scene as any).iv ? IvScene : (scene as any).pp ? PpScene : (scene as any).ed ? EdScene : (scene as any).cv ? CvScene : (scene as any).vd ? VendingScene : (scene as any).mk ? MistakesScene : (scene as any).adm ? AdmiveraScene : scene.tm ? TerminalScene : scene.ww ? WristwatchScene : scene.al ? AssemblyScene : scene.ec ? EyeChartScene : scene.vm ? MirrorScene : scene.dk ? DhadkanScene : scene.ch ? GroupChatScene : scene.mg ? MagazineScene : scene.db ? DashScene : scene.bp ? BlueprintScene : scene.ms ? MilestoneScene : scene.bl ? ReceiptScene : scene.ot ? ParcelScene : scene.wa ? AlbumScene : scene.jb ? JewelScene : scene.sb ? SlamScene : scene.tp ? ChaiScene : scene.sp ? SpeedScene : scene.gf ? GiftScene : scene.st ? StoryScene : scene.cs ? CassetteScene : scene.sl ? BoardScene : scene.ep ? SeriesScene : scene.sig ? SignalScene : scene.atm ? AtmScene : scene.pw ? PaintWallScene : scene.wm ? WasherScene : scene.vf ? ViewfinderScene : scene.sk ? SketchScene : scene.fr ? FridgeScene : scene.os ? RetroScene : scene.dv ? DescentScene : scene.cm ? ComicScene : scene.rc ? RaceScene : scene.cn ? CineScene : scene.nw ? NewsScene : scene.chat ? ChatScene : scene.kt ? KineticScene : scene.bs ? BrandStoryScene : (scene.kind === "hook" || scene.kind === "outro") && scene.fw ? FwScene : (scene.kind === "hook" || scene.kind === "outro") && scene.pas ? PasScene : (scene.kind === "hook" || scene.kind === "outro") && scene.aida ? AidaScene : (scene.kind === "hook" || scene.kind === "outro") && scene.bab ? BabScene : scene.kind === "hook" && scene.ladder ? LadderScene : scene.kind === "hook" && scene.postcard ? PostcardScene : scene.kind === "hook" && scene.geo ? MapScene : (project.template === "newsroom" ? NEWSROOM_COMPONENTS : SCENE_COMPONENTS)[scene.kind];
             const start = from;
             from += frames;
             const Cut = project.template === "newsroom" ? AbsoluteFill : PunchIn; // newsroom: the glitch is drawn on the picture inside the scene
@@ -241,14 +319,15 @@ const ClassicVideo: React.FC<VideoProps> = ({ project, timeline, brand, projectP
                     {/* the end card's title already says the line */}
                     {!coverMode && scene.kind !== "outro" && !scene.shot?.hideCaptions && <Captions words={t.words} />}
                     {t.audio && <Audio src={`${staticFile(t.audio)}?v=${t.hash ?? ""}`} />}
+                    {scene.sfx && <SceneSfx sounds={scene.sfx} words={t.words} />}
                   </Sequence>
                 </Sequence>
               );
             }
             return (
               <Sequence key={scene.id} from={start} durationInFrames={frames} name={`${scene.id} · ${scene.name ?? scene.kind}`}>
-                {/* back-to-back diagram (or map) scenes continue one camera move, so no punch-in cut between them */}
-                {(scene.kind === "diagram" || scene.kind === "map") && project.scenes[index - 1]?.kind === scene.kind ? (
+                {/* back-to-back diagram (or map, or roadmap) scenes continue one camera move, so no punch-in cut between them */}
+                {((scene.kind === "diagram" || scene.kind === "map" || scene.kind === "roadmap" || scene.kind === "ladder") && project.scenes[index - 1]?.kind === scene.kind) || (scene.kind === "ladder" && !!project.scenes[index - 1]?.ladder) ? (
                   <SceneComponent scene={scene} projectPath={projectPath} index={index} words={t.words} project={project} />
                 ) : (
                   <Cut>
@@ -262,15 +341,16 @@ const ClassicVideo: React.FC<VideoProps> = ({ project, timeline, brand, projectP
                     />
                   </Cut>
                 )}
-                {(scene.kind !== "outro" || scene.argon) && !coverMode && <Captions words={t.words} />}
+                {(scene.kind !== "outro" || (scene as any).adm || (scene as any).cv || scene.argon || scene.aida || scene.bab || scene.pas || scene.fw) && !scene.chat && !coverMode && <Captions words={t.words} />}
                 {/* ?v= busts the browser cache when a scene's voice is regenerated under the same filename */}
                 {t.audio && <Audio src={`${staticFile(t.audio)}?v=${t.hash ?? ""}`} />}
+                {scene.sfx && <SceneSfx sounds={scene.sfx} words={t.words} />}
               </Sequence>
             );
           })}
           {project.music && <BackgroundMusic music={project.music} speaking={speaking} />}
           {!coverMode && (
-            <Chrome hideWatermarkFrom={outroStart} series={project.series} branding={branding} progressBar={!cinematic} introFrom={introFrame(branding, starts, videoDurationInFrames(timeline))} />
+            <Chrome hideWatermarkFrom={outroStart} series={project.series} branding={branding} progressBar={!cinematic && !project.scenes.some((x: any) => x.adm)} introFrom={introFrame(branding, starts, videoDurationInFrames(timeline))} />
           )}
         </AbsoluteFill>
       </ThemeProvider>
