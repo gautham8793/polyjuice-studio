@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Project, Publish } from "../../remotion/src/types";
-import { api, type MusicTrack, type RenderJob } from "./api";
+import { api, type MusicTrack, type RenderJob, type SfxEntry } from "./api";
 import { InstagramPublish } from "./InstagramPublish";
 import { allowsInstagram, buildPublish, LIMITS } from "./publish";
 
@@ -75,8 +75,10 @@ const ListInput: React.FC<{ value: string[]; join: string; split: RegExp; multil
 
 export const PublishPanel: React.FC<Props> = ({ project, research, slug, job, onChange, onPublished }) => {
   const [tracks, setTracks] = useState<MusicTrack[]>([]);
+  const [sfx, setSfx] = useState<SfxEntry[]>([]);
   useEffect(() => {
     api.listMusic().then(setTracks);
+    api.sfxLibrary().then(setSfx).catch(() => {});
   }, []);
 
   const publish: Publish = project.publish ?? { title: project.title, description: "", hashtags: [] };
@@ -84,8 +86,8 @@ export const PublishPanel: React.FC<Props> = ({ project, research, slug, job, on
 
   const track = tracks.find((t) => t.path === project.music?.track);
   const text = useMemo(
-    () => buildPublish(project, research, track ? { title: track.title, attribution: track.attribution, artist: track.artist } : null),
-    [project, research, track],
+    () => buildPublish(project, research, track ? { title: track.title, attribution: track.attribution, artist: track.artist } : null, sfx),
+    [project, research, track, sfx],
   );
   const exported = job?.status === "done" && job.folder;
   const tagsText = (publish.tags ?? []).join(", ");
