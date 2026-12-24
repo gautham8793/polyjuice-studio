@@ -10,11 +10,9 @@ import { BRAND_THUMB_SAMPLE, BrandCover, BrandThumbYT } from "./templates/explai
 import { FEATURE_REEL_FRAMES, FeatureReel, type FeatureReelProps } from "./templates/feature/FeatureReel";
 import { ANIM_COMP_DEFAULTS, AnimStyleCompilation, animSchedule, calculateAnimStyleMetadata } from "./templates/animstyles/AnimStyleCompilation";
 import { STYLE_REEL_FRAMES, STYLE_REEL_SAMPLE, StyleReel } from "./templates/animstyles/StyleReel";
-import { WEDDING_REEL_FRAMES, WeddingInviteReel } from "./templates/wedding/WeddingInviteReel";
 import { KITTEN_REEL_FRAMES, KittenReel } from "./templates/kittens/KittenReel";
 import { KITTEN_REAL_FRAMES, KittenRealReel } from "./templates/kittens/KittenRealReel";
 import { KITTEN_PHOTO_FRAMES, KittenPhotoReel } from "./templates/kittens/KittenPhotoReel";
-import { WEDDING_FILM_FRAMES, WeddingInviteFilm } from "./templates/wedding/WeddingInviteFilm";
 import { NEON_GUESS_FRAMES, neonSchedule, NeonGuessReel, type NeonGuessReelProps } from "./templates/neon/NeonGuessReel";
 import { lightsSchedule, NEON_LIGHTS_FRAMES, NeonLightsReel, type NeonLightsReelProps } from "./templates/neon/NeonLightsReel";
 import { NEON_QUOTE_FRAMES, NeonQuoteReel, quoteSchedule, type NeonQuoteReelProps } from "./templates/neon/NeonQuoteReel";
@@ -1637,15 +1635,6 @@ export const Root: React.FC = () => {
         durationInFrames={Math.round(DESK_DURATION * FPS)}
         defaultProps={sample("2026-11-ai-week-three-headlines-continuous")}
       />
-      {/* Animated wedding invitation reel (#Praharsh): assets in workspace/wedding-invite/reel */}
-      <Composition
-        id="WeddingInviteReel"
-        component={WeddingInviteReel}
-        width={1080}
-        height={1920}
-        fps={30}
-        durationInFrames={WEDDING_REEL_FRAMES}
-      />
       {/* Snowy & Ginger: code-drawn newborn kittens, lip-synced dialogue (workspace/kitten-reel) */}
       <Composition
         id="KittenReel"
@@ -1672,15 +1661,6 @@ export const Root: React.FC = () => {
         height={1920}
         fps={30}
         durationInFrames={KITTEN_PHOTO_FRAMES}
-      />
-      {/* Long-form 16:9 parallax invitation film (#Praharsh), 20 scenes; score in workspace/wedding-invite/film */}
-      <Composition
-        id="WeddingInviteFilm"
-        component={WeddingInviteFilm}
-        width={1920}
-        height={1080}
-        fps={30}
-        durationInFrames={WEDDING_FILM_FRAMES}
       />
       {/* 10-second no-voice feature reel (props: projects/2026-11-29-toolkit-reels/reels/*.json) */}
       <Composition
