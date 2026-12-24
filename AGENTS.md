@@ -26,3 +26,16 @@ Living Drug" was made. If a project folder has a `HANDOFF.md`, read it before ch
 
 **Handoffs:** before changing an area, read the newest note in `docs/handoffs/` for it (e.g.
 `docs/handoffs/2026-11-09_dashboard-ui-ux.md` for the dashboard UI).
+
+**Sarvam AI voice / captions (opt-in only):** Kokoro (default), Google `en-IN-…` voices and
+whisper.cpp captions stay the defaults. Use Sarvam only when the owner says so ("do the voice
+through Sarvam", "transcribe with Sarvam"):
+- *Voice:* set `"voice": { "source": "tts", "engine": "sarvam", "voiceId": "sarvam-v4-shubh_en_narration", "speed": 1.0 }`
+  (`sarvam-v4-<persona>` = Bulbul v4-flash, `sarvam-v3-<speaker>` = Bulbul v3; Hindi personas `…_hi_…`, add
+  `"language": "hi"` for a Hindi project). `ttsText` is voiced when present, like every other engine.
+- *Captions:* `"transcription": "sarvam"` in `voice`, or `tools/prepare.py <slug> --stt sarvam`.
+  Sarvam has no word timestamps: its words are laid on whisper.cpp's timings. To re-caption without
+  re-voicing: `tools/prepare.py <slug> --captions-only --stt sarvam`.
+- *Key:* `secrets/sarvam.json` = `{"apiKey": "..."}` (owner puts it there; never ask for it in chat).
+  Check with `tools/.venv/bin/python tools/sarvam.py check`. Details: `docs/handoffs/2026-11-23_sarvam-voice.md`.
+- Re-voicing an approved project with a new engine changes its audio: ask the owner first.

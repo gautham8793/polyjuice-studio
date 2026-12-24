@@ -2,6 +2,11 @@
 
 Usage:
   tools/.venv/bin/python tools/prepare.py 2026-11-types-of-whales [--force]   (a slug or a project folder)
+      [--stt sarvam]       caption text from Sarvam (saaras:v4); word timings still from whisper.cpp
+      [--captions-only]    re-caption the existing audio without re-voicing (e.g. after switching --stt)
+
+Sarvam is opt-in: a "sarvam-…" voice id, or "transcription": "sarvam" in the project's voice
+settings (or --stt sarvam). Without either, nothing here calls Sarvam.
 
 Each scene's voice is either TTS — Kokoro, or Google for "en-IN-…" voice ids — (project "voice") or the scene's own "recording"
 (an uploaded take, loudness-normalized). Scenes whose narration / voice / recording haven't
@@ -45,10 +50,12 @@ def scene_hash(narration: str, key: str) -> str:
 
 
 def load_words(captions_json: Path) -> list[dict]:
-    data = json.loads(captions_json.read_text())
+    # whisper.cpp's one-token-per-line output can split a Devanagari character across two tokens,
+    # which leaves invalid UTF-8 in the file: decode leniently and drop the broken pieces
+    data = json.loads(captions_json.read_bytes().decode("utf-8", errors="replace"))
     words = []
     for seg in data["transcription"]:
-        text = seg["text"].strip()
+        text = seg["text"].replace("\ufffd", "").strip()
         if not text:
             continue
         words.append({
@@ -60,7 +67,59 @@ def load_words(captions_json: Path) -> list[dict]:
 
 
 def _norm(word: str) -> str:
+    if re.search(r"[ऀ-ॿ]", word):  # Devanagari (Hindi): strip punctuation only
+        return re.sub(r"[\s.,!?;:\"'“”‘’()\-–—।॥]", "", word)
     return re.sub(r"[^a-z0-9]", "", word.lower())
+
+
+def align_spoken(words: list[dict], narration: str, spoken: str) -> list[dict]:
+    """Hindi: Whisper writes Devanagari, the screen shows Roman Hinglish. Align to the Devanagari
+    `ttsText` first, then show the narration word at the same position (both must have the same
+    number of words, one Hinglish word per Devanagari word)."""
+    shown = narration.split()
+    if len(spoken.split()) != len(shown):
+        return align_to_script(words, narration)
+    timed = align_to_script(words, spoken)
+    if len(timed) != len(shown):  # Whisper added words of its own: fall back
+        return align_to_script(words, narration)
+    return [{**w, "text": t} for w, t in zip(timed, shown)]
+
+
+def align_forced(words: list[dict], narration: str, spoken: str) -> list[dict]:
+    """English `ttsText` with the same word count as `narration` ("three-fifty rupees" spoken,
+    "₹350" shown): time each spoken word from Whisper where they match, spread the rest over the
+    gap, then show the narration word at the same position. Never keeps Whisper's own digits
+    ("$3.50"), so prices read exactly as written."""
+    shown, said = narration.split(), spoken.split()
+    if len(shown) != len(said) or not words:
+        return align_to_script(words, narration)
+    a = [_norm(w["text"]) for w in words]
+    b = [_norm(w) for w in said]
+    times: list[tuple[float, float] | None] = [None] * len(said)
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(a=a, b=b, autojunk=False).get_opcodes():
+        if op == "equal":
+            for k in range(j2 - j1):
+                times[j1 + k] = (words[i1 + k]["start"], words[i1 + k]["end"])
+        elif j2 > j1 and i2 > i1:
+            start, end = words[i1]["start"], words[i2 - 1]["end"]
+            step = (end - start) / (j2 - j1)
+            for k in range(j2 - j1):
+                times[j1 + k] = (start + k * step, start + (k + 1) * step)
+    # words Whisper skipped entirely: share the gap between their timed neighbours
+    j = 0
+    while j < len(times):
+        if times[j] is None:
+            k = j
+            while k < len(times) and times[k] is None:
+                k += 1
+            start = times[j - 1][1] if j > 0 else words[0]["start"]
+            end = times[k][0] if k < len(times) else words[-1]["end"]
+            step = max(end - start, 0.01) / (k - j)
+            for m in range(j, k):
+                times[m] = (start + (m - j) * step, start + (m - j + 1) * step)
+            j = k
+        j += 1
+    return [{"text": t, "start": round(s, 3), "end": round(e, 3)} for t, (s, e) in zip(shown, times)]
 
 
 def align_to_script(words: list[dict], narration: str) -> list[dict]:
@@ -101,9 +160,13 @@ class Tts:
     def __init__(self) -> None:
         self.pipelines = {}
 
-    def speak(self, text: str, voice_id: str, speed: float, out: Path) -> None:
+    def speak(self, text: str, voice_id: str, speed: float, out: Path, language: str | None = None) -> None:
         from tts import is_google, speak_google  # tools/tts.py
+        from sarvam import is_sarvam, speak as speak_sarvam  # tools/sarvam.py
 
+        if is_sarvam(voice_id):
+            speak_sarvam(text, voice_id, speed, out, language)
+            return
         if is_google(voice_id):
             speak_google(text, voice_id, speed, out)
             return
@@ -170,7 +233,7 @@ def speak_with_pauses(tts: "Tts", text: str, pauses: list[dict], voice: dict, ou
     audio, rate, spans, t = [], SAMPLE_RATE, [], 0.0
     for i, (chunk, sec) in enumerate(parts):
         tmp = out.with_suffix(f".part{i}.wav")
-        tts.speak(chunk, voice["voiceId"], voice.get("speed", 1.0), tmp)
+        tts.speak(chunk, voice["voiceId"], voice.get("speed", 1.0), tmp, voice.get("language"))
         data, rate = sf.read(tmp, dtype="float32")
         tmp.unlink()
         if data.ndim > 1:
@@ -218,6 +281,115 @@ def apply_tempo(wav: Path, tempo: float) -> None:
     tmp = wav.with_suffix(".tempo.wav")
     subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(wav), "-filter:a", f"atempo={tempo}", str(tmp)], check=True)
     tmp.replace(wav)
+DEVANAGARI = re.compile(r"[\u0900-\u097F]")
+
+
+def align_pauses(wav: Path, narration: str, spoken: str, heard: list[dict] | None = None) -> list[dict]:
+    """Word timings for Hinglish TTS (Devanagari `ttsText`, Roman `narration`, same word count), where
+    whisper.cpp is unreliable in both its English and Hindi modes. TTS voices pause at punctuation, so:
+    find the pauses in the audio, match them in order to the script's phrase breaks (DP on where each
+    break is expected from the text length), then spread each phrase's words by their length.
+    `heard` (whisper.cpp, English model) pins the English words it recognised, so the expected
+    position of each break is interpolated between those anchors instead of across the whole scene."""
+    shown, said = narration.split(), spoken.split()
+    audio, rate = sf.read(wav, dtype="float32")
+    if audio.ndim > 1:
+        audio = audio.mean(axis=1)
+    hop = int(rate * 0.01)
+    rms = np.sqrt(np.convolve(audio ** 2, np.ones(hop * 2) / (hop * 2), mode="same")[::hop])
+    loud = rms > max(rms.max() * 0.03, 1e-4)
+    idx = np.flatnonzero(loud)
+    if not len(idx):
+        return []
+    t0, t1 = idx[0] * 0.01, (idx[-1] + 1) * 0.01
+    pauses, run = [], None  # (start, end) of quiet runs ≥ 0.09 s inside the speech
+    for i in range(idx[0], idx[-1] + 1):
+        if not loud[i]:
+            run = run if run is not None else i
+        elif run is not None:
+            if (i - run) * 0.01 >= 0.09:
+                pauses.append((run * 0.01, i * 0.01))
+            run = None
+    weight = [len(w) + 2 for w in said]
+    total = sum(weight)
+    cum = np.concatenate([[0], np.cumsum(weight)])
+    # anchors: English words of the spoken text that whisper heard, in order and plausible
+    xs, ys = [0.0], [t0]
+    if heard:
+        latin = [(k, _norm(w)) for k, w in enumerate(said) if not DEVANAGARI.search(w) and len(_norm(w)) >= 4]
+        hw = [(_norm(w["text"]), w["start"]) for w in heard if t0 - 0.3 <= w["start"] <= t1]
+        sm = difflib.SequenceMatcher(a=[x[1] for x in latin], b=[x[0] for x in hw], autojunk=False)
+        for blk in sm.get_matching_blocks():
+            for q in range(blk.size):
+                k, t = latin[blk.a + q][0], hw[blk.b + q][1]
+                if t > ys[-1] + 0.05 and cum[k] > xs[-1]:
+                    xs.append(float(cum[k])); ys.append(t)
+    xs.append(float(total)); ys.append(t1)
+    if ys[-2] >= t1:
+        xs.pop(-2); ys.pop(-2)
+    breaks = [k for k, w in enumerate(said[:-1]) if re.search(r"[,.?!:;।]$", w)]  # break after word k
+    # DP: assign each break to a pause (monotonic) or to none, minimising time error
+    pos = lambda k: float(np.interp(cum[k + 1], xs, ys))
+    nb, npz, SKIP = len(breaks), len(pauses), 0.9
+    INF = float("inf")
+    cost = [[INF] * (npz + 1) for _ in range(nb + 1)]
+    back: dict = {}
+    cost[0] = [0.0] * (npz + 1)
+    for b in range(1, nb + 1):
+        e = pos(breaks[b - 1])
+        for j in range(npz + 1):
+            best, arg = cost[b - 1][j] + SKIP, (b - 1, j, None)
+            if j >= 1:
+                mid = (pauses[j - 1][0] + pauses[j - 1][1]) / 2
+                for i in range(j):
+                    c = cost[b - 1][i] + abs(mid - e) - 0.2 * (pauses[j - 1][1] - pauses[j - 1][0])
+                    if c < best:
+                        best, arg = c, (b - 1, i, j - 1)
+            cost[b][j], back[(b, j)] = best, arg
+    j = min(range(npz + 1), key=lambda x: cost[nb][x])
+    chosen: dict[int, tuple[float, float]] = {}
+    for b in range(nb, 0, -1):
+        pb, pj, used = back[(b, j)]
+        if used is not None:
+            chosen[breaks[b - 1]] = pauses[used]
+        j = pj
+    # phrase spans: from the end of the pause before to the start of the pause after
+    out, start, k0 = [], t0, 0
+    cuts = sorted(chosen) + [len(said) - 1]
+    for k in cuts:
+        end = chosen[k][0] if k in chosen else t1
+        span = sum(weight[k0 : k + 1])
+        t = start
+        for m in range(k0, k + 1):
+            d = (end - start) * weight[m] / span
+            out.append({"text": shown[m], "start": round(t, 3), "end": round(t + d, 3)})
+            t += d
+        start = chosen[k][1] if k in chosen else end
+        k0 = k + 1
+    return out
+
+
+def caption_words(cap_base: Path, wav: Path, scene: dict, caption_lang: str, stt: str) -> list[dict]:
+    """Word timings from whisper.cpp; with stt="sarvam" the heard text comes from Sarvam instead
+    (Sarvam's STT has no word-level timestamps, so whisper's timings carry Sarvam's words)."""
+    spoken = scene.get("ttsText") or ""
+    if not scene.get("recording") and DEVANAGARI.search(spoken) and len(spoken.split()) == len(scene["narration"].split()) and not DEVANAGARI.search(scene["narration"]):
+        heard = load_words(cap_base.with_suffix(".json")) if cap_base.with_suffix(".json").exists() else None
+        return align_pauses(wav, scene["narration"], spoken, heard)  # Hinglish: Roman captions on Devanagari speech
+    words = load_words(cap_base.with_suffix(".json"))
+    if stt == "sarvam":
+        from sarvam import transcribe_text  # tools/sarvam.py
+
+        heard = transcribe_text(wav, caption_lang)
+        if heard:
+            words = align_to_script(words, heard)
+    if scene.get("recording"):  # a recording may go off-script — trust what was said
+        return words
+    if caption_lang != "en" and scene.get("ttsText"):
+        return align_spoken(words, scene["narration"], scene["ttsText"])
+    if scene.get("ttsText") and len(scene["ttsText"].split()) == len(scene["narration"].split()):
+        return align_forced(words, scene["narration"], scene["ttsText"])
+    return align_to_script(words, scene["narration"])
 
 
 def import_recording(src: Path, out: Path) -> None:
@@ -234,12 +406,25 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("project")
     parser.add_argument("--force", action="store_true")
+    parser.add_argument("--stt", choices=["whisper", "sarvam"], default=None,
+                        help="caption text source (default: the project's voice.transcription, else whisper)")
+    parser.add_argument("--captions-only", action="store_true",
+                        help="keep every existing scene audio, only redo captions / word timings")
     args = parser.parse_args()
 
     project_dir = find_project(args.project)
     rel = content_path(project_dir)  # audio paths in timeline.json are relative to the content root
     project = json.loads((project_dir / "project.json").read_text())
     voice = project["voice"]
+    # Hindi voices (Kokoro "h…") or "language": "hi" → Hindi captions; everything else English
+    caption_lang = voice.get("language") or ("hi" if str(voice.get("voiceId", "")).startswith("h") else "en")
+    vid = str(voice.get("voiceId", ""))
+    if vid.startswith("sarvam-") and not voice.get("language") and ("_hi_" in vid or project.get("language") == "hi"):
+        caption_lang = "hi"  # Sarvam Hindi persona, or a Hindi project voiced by Sarvam
+
+    stt = args.stt or voice.get("transcription") or "whisper"
+    if stt == "sarvam":
+        print("captions: Sarvam text (saaras:v4) + whisper.cpp word timings")
 
     audio_dir = project_dir / "audio"
     captions_dir = project_dir / "captions"
@@ -261,6 +446,13 @@ def main() -> None:
         key = voice_key(scene, voice)
         h = scene_hash(scene["narration"], key)
 
+        if args.captions_only and sid in previous and previous[sid].get("audio") and wav.exists():
+            transcribe(wav, cap_base, caption_lang)
+            words = caption_words(cap_base, wav, scene, caption_lang, stt)
+            scenes.append({**previous[sid], "hold": scene.get("hold", 0), "words": words})
+            print(f"{sid}: re-captioned")
+            continue
+
         if sid in previous and previous[sid].get("hash") == h and wav.exists():
             print(f"{sid}: unchanged, skipping")
             scenes.append({**previous[sid], "hold": scene.get("hold", 0)})
@@ -280,12 +472,14 @@ def main() -> None:
             if scene.get("pauses"):
                 spans = speak_with_pauses(tts, scene.get("ttsText") or scene["narration"], scene["pauses"], voice, wav)
             else:
-                tts.speak(scene.get("ttsText") or scene["narration"], voice["voiceId"], voice.get("speed", 1.0), wav)
+                tts.speak(scene.get("ttsText") or scene["narration"], voice["voiceId"], voice.get("speed", 1.0), wav,
+                          voice.get("language"))
 
         # Whisper times the natural-speed take more reliably than a stretched one, so transcribe
         # first, then speed the take up and scale the word timings to match.
         tempo = 1.0 if scene.get("recording") else float(voice.get("tempo", 1.0))
-        transcribe(wav, cap_base)
+        transcribe(wav, cap_base, caption_lang)
+        words = caption_words(cap_base, wav, scene, caption_lang, stt)
         apply_tempo(wav, tempo)
 
         duration = sf.info(wav).duration
@@ -299,13 +493,7 @@ def main() -> None:
             "hold": scene.get("hold", 0),  # quiz countdown: silence after the voice
             "words": [
                 {**w, "start": round(w["start"] / tempo, 3), "end": round(w["end"] / tempo, 3)}
-                for w in (lambda ws: fit_words_to_spans(ws, spans, scene["narration"].split()) if spans else ws)(
-                    spread_bunched(
-                        load_words(cap_base.with_suffix(".json"))
-                        if scene.get("recording")  # a recording may go off-script — trust what was said
-                        else align_to_script(load_words(cap_base.with_suffix(".json")), scene["narration"])
-                    )
-                )
+                for w in (lambda ws: fit_words_to_spans(ws, spans, scene["narration"].split()) if spans else ws)(spread_bunched(words))
             ],
         })
         print(f"{sid}: {duration:.2f}s{' (recording)' if scene.get('recording') else ''}")
