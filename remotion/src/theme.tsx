@@ -105,6 +105,7 @@ export type Theme = BrandPreset["colors"] & {
   pattern?: BrandPreset["pattern"];
   channelName: string;
   handle: string;
+  logo: string; // staticFile path of the round channel icon
   captions: Brand["captions"];
 };
 
@@ -120,6 +121,7 @@ export const resolveTheme = (brand: Brand, presetId?: string): Theme => {
     pattern: preset.pattern,
     channelName: brand.channelName,
     handle: brand.handle,
+    logo: brand.logo ?? "brand/logo/polyjuice-logo-round-transparent.png",
     captions: brand.captions,
   };
 };

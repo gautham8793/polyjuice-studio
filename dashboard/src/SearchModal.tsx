@@ -8,7 +8,8 @@ type Props = {
   onClose: () => void;
 };
 
-type Provider = "wikimedia" | "pexels";
+type Provider = "wikimedia" | "openverse" | "pexels";
+const LABEL: Record<Provider, string> = { wikimedia: "Wikimedia Commons", openverse: "Openverse", pexels: "Pexels" };
 
 export const SearchModal: React.FC<Props> = ({ initialQuery, sceneLabel, onPick, onClose }) => {
   const [provider, setProvider] = useState<Provider>("wikimedia");
@@ -67,7 +68,7 @@ export const SearchModal: React.FC<Props> = ({ initialQuery, sceneLabel, onPick,
 
         <div className="search-bar">
           <div className="tabs" role="tablist">
-            {(["wikimedia", "pexels"] as Provider[]).map((p) => (
+            {(["wikimedia", "openverse", "pexels"] as Provider[]).map((p) => (
               <button
                 key={p}
                 role="tab"
@@ -75,7 +76,7 @@ export const SearchModal: React.FC<Props> = ({ initialQuery, sceneLabel, onPick,
                 className={`tab ${provider === p ? "active" : ""}`}
                 onClick={() => setProvider(p)}
               >
-                {p === "wikimedia" ? "Wikimedia Commons" : "Pexels"}
+                {LABEL[p]}
               </button>
             ))}
           </div>
@@ -99,6 +100,9 @@ export const SearchModal: React.FC<Props> = ({ initialQuery, sceneLabel, onPick,
             </div>
           )}
           {status === "error" && <div className="notice error">{error}</div>}
+          {provider === "openverse" && status === "idle" && results.length > 0 && (
+            <p className="muted small">Openverse: only licences that allow commercial use (CC0, Public Domain, CC BY, CC BY-SA). CC BY / BY-SA need the credit in the description.</p>
+          )}
           {status === "idle" && results.length === 0 && <p className="muted">No results. Try a simpler query.</p>}
           <div className="grid">
             {results.map((r) => (

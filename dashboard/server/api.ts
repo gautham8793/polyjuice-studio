@@ -17,8 +17,12 @@ import { hasRole } from "../src/team";
 import { reviewSummary } from "../src/review";
 import type { PublishedEntry } from "../src/team";
 import { uploadedAt } from "../src/team";
+import { toolkitStatus } from "./toolkit";
+import { openverseImage, searchOpenverse } from "./openverse";
+import { addSfx, listSfx, removeSfx, searchSfx } from "./sfx";
 import { connectInstagram, disconnectInstagram, GraphError, instagramStatus, prepareReel, publishReel, type PublishJob } from "./instagram";
 import { previewTimeline } from "../src/timeline";
+import { readSecret } from "./secrets";
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;
 const SCENE_ID = /^[a-z0-9]+$/;
@@ -34,7 +38,7 @@ const MIME: Record<string, string> = {
   ogg: "audio/ogg", flac: "audio/flac", aiff: "audio/aiff", aif: "audio/aiff", webm: "audio/webm",
   mp4: "video/mp4", json: "application/json", md: "text/markdown; charset=utf-8",
 };
-const VOICE_ID = /^([a-z]{2}_[a-z]+|en-IN-Chirp3-HD-[A-Za-z]+)$/; // Kokoro or Google Indian English
+const VOICE_ID = /^([a-z]{2}_[a-z]+|en-IN-Chirp3-HD-[A-Za-z]+|sarvam-v[34]-[a-z_]+)$/; // Kokoro, Google Indian English or Sarvam
 
 // Written by the server after a successful publish; the browser can't set or clear it.
 export type Published = { id: string; url: string; at: string };
@@ -82,6 +86,20 @@ async function handleApi(
 
   if (parts[0] === "projects" && parts.length === 1 && method === "GET") {
     return json(res, 200, await listProjects(root));
+  }
+
+  if (parts[0] === "toolkit" && parts.length === 1 && method === "GET") return json(res, 200, toolkitStatus(root));
+
+
+  // Animation styles library (10 viral styles: prompts only, built by tools/build_animation_styles.py)
+  // The 10 StyleReel renders (projects/2026-12-animation-style-reels): video + post text per style
+  if (parts[0] === "animation-styles" && parts[1] === "reels" && parts.length === 2 && method === "GET") {
+    return json(res, 200, await loadStyleReels(root));
+  }
+  if (parts[0] === "animation-styles" && parts.length === 1 && method === "GET") {
+    const file = path.join(contentRoot(root), "library", "animation-styles", "styles.json");
+    if (!existsSync(file)) return json(res, 404, { error: "run tools/build_animation_styles.py first" });
+    return json(res, 200, JSON.parse(await readFile(file, "utf8")));
   }
 
   // Team sync (DEC-15 step 3): status, run, first-time setup, join
@@ -203,9 +221,31 @@ async function handleApi(
   if (parts[0] === "search" && method === "GET") {
     const q = url.searchParams.get("q") ?? "";
     if (parts[1] === "wikimedia") return json(res, 200, await searchWikimedia(q));
+    if (parts[1] === "openverse") {
+      try {
+        return json(res, 200, await searchOpenverse(root, q));
+      } catch (e) {
+        return json(res, 502, { error: e instanceof Error ? e.message : String(e) });
+      }
+    }
     if (parts[1] === "pexels") {
       if (!env.PEXELS_API_KEY) return json(res, 400, { error: "no-pexels-key" });
       return json(res, 200, await searchPexels(q, env.PEXELS_API_KEY));
+    }
+  }
+
+  // /api/sfx: library list · /api/sfx/search?q= (Openverse audio) · POST /api/sfx {openverseId, name?} · DELETE /api/sfx/:id
+  if (parts[0] === "sfx") {
+    try {
+      if (method === "GET" && parts[1] === "search") return json(res, 200, await searchSfx(root, url.searchParams.get("q") ?? ""));
+      if (method === "GET" && !parts[1]) return json(res, 200, await listSfx(root));
+      if (method === "POST" && !parts[1]) {
+        const body = JSON.parse((await readBody(req)).toString("utf8"));
+        return json(res, 200, await addSfx(root, String(body.openverseId ?? ""), body.name));
+      }
+      if (method === "DELETE" && parts[1]) return json(res, 200, await removeSfx(root, parts[1]));
+    } catch (e) {
+      return json(res, 400, { error: e instanceof Error ? e.message : String(e) });
     }
   }
 
@@ -251,7 +291,13 @@ async function handleApi(
     }
   }
 
-  // Short cached sample of a voice (Kokoro or Google), for the voice picker.
+  // Is a Sarvam key on this machine? Only a yes/no reaches the browser, never the key.
+  if (parts[0] === "sarvam-status" && method === "GET") {
+    const key = process.env.SARVAM_API_KEY || (await readSecret<{ apiKey?: string }>(root, "sarvam").catch(() => null))?.apiKey;
+    return json(res, 200, { configured: !!key?.trim() });
+  }
+
+  // Short cached sample of a voice (Kokoro, Google or Sarvam), for the voice picker.
   if (parts[0] === "voice-sample" && method === "POST") {
     const { voiceId, speed } = JSON.parse((await readBody(req)).toString("utf8"));
     const rate = Number(speed) || 1;
@@ -259,10 +305,15 @@ async function handleApi(
     const rel = `library/voice-samples/${voiceId}@${rate}.wav`;
     if (!existsSync(path.join(contentRoot(root), rel))) {
       await mkdir(path.join(contentRoot(root), "library/voice-samples"), { recursive: true });
-      const text = "The blue whale is the largest animal that has ever lived. Its heart alone weighs as much as a piano.";
+      const text = voiceId.startsWith("h") || /^sarvam-v4-[a-z]+_hi_/.test(voiceId)
+        ? "अगर आपके ऐड्स चल रहे हैं पर सेल्स नहीं आ रही, तो समस्या आपकी वेबसाइट में हो सकती है।"
+        : "The blue whale is the largest animal that has ever lived. Its heart alone weighs as much as a piano.";
       const r = await run(python(root),
         ["tools/tts.py", text, path.join(contentRoot(root), rel), "--voice", voiceId, "--speed", String(rate)], root);
-      if (r.code !== 0) return json(res, 500, { error: r.out.slice(-500) });
+      if (r.code !== 0) {
+        const sarvam = r.out.match(/Sarvam[^\n]*/g); // tools/sarvam.py's own message, e.g. "no API key"
+        return json(res, 500, { error: sarvam ? sarvam[sarvam.length - 1] : r.out.slice(-500) });
+      }
     }
     return json(res, 200, { url: `/${rel}` });
   }
@@ -409,8 +460,19 @@ async function handleApi(
 
     if (parts[4] === "from-url") {
       const body = JSON.parse((await readBody(req)).toString("utf8"));
+      // Openverse images live on many hosts: look the id up and download only the URL Openverse gives.
+      if (body.openverseId) {
+        try {
+          Object.assign(body, await openverseImage(root, String(body.openverseId)));
+        } catch (e) {
+          return json(res, 502, { error: e instanceof Error ? e.message : String(e) });
+        }
+      }
       const src = new URL(body.url);
-      if (src.protocol !== "https:" || !DOWNLOAD_HOSTS.has(src.hostname)) {
+      if (src.protocol !== "https:" && !(body.openverseId && src.protocol === "http:")) {
+        return json(res, 400, { error: "only https downloads" });
+      }
+      if (!body.openverseId && !DOWNLOAD_HOSTS.has(src.hostname)) {
         return json(res, 400, { error: `downloads only allowed from ${[...DOWNLOAD_HOSTS].join(", ")}` });
       }
       const r = await fetch(src, { headers: { "User-Agent": "VideoDashboard/0.1 (local tool)" } });
@@ -462,6 +524,7 @@ async function listProjects(root: string) {
     const tl = path.join(contentRoot(root), "projects", d.name, "timeline.json");
     const timeline = existsSync(tl) ? JSON.parse(await readFile(tl, "utf8")) : null;
     const video = path.join(root, "out", d.name, `${d.name}.mp4`);
+    const team = await readTeam(root, d.name);
     out.push({
       slug: d.name,
       title: project.title,
@@ -476,8 +539,10 @@ async function listProjects(root: string) {
       needsVoice: previewTimeline(project, timeline).stale.length,
       exportedAt: existsSync(video) ? (await stat(video)).mtimeMs : null,
       review: reviewSummary(project, await readReview(root, d.name)),
-      owner: (await readTeam(root, d.name)).owner ?? null,
-      uploadedAt: uploadedAt(await readTeam(root, d.name)),
+      owner: team.owner ?? null,
+      uploadedAt: uploadedAt(team),
+      lock: team.lock ?? null,
+      links: { youtube: team.published?.youtube?.url ?? null, instagram: team.published?.instagram?.url ?? null },
     });
   }
   return out.sort((a, b) => b.modified - a.modified);
@@ -613,7 +678,7 @@ function startRender(root: string, slug: string) {
 
     job.stage = "Writing texts";
     const { project, research } = await loadProject(root, slug);
-    const text = buildPublish(project, research, await musicCredit(root, project.music?.track));
+    const text = buildPublish(project, research, await musicCredit(root, project.music?.track), await listSfx(root));
     await writeFile(path.join(root, folder, "youtube.txt"), `${text.youtubeTitle}\n\n${text.youtubeDescription}\n`);
     if (allowsInstagram(project)) await writeFile(path.join(root, folder, "instagram.txt"), `${text.instagramCaption}\n`);
     if (text.tags) await writeFile(path.join(root, folder, "tags.txt"), `${text.tags}\n`);
@@ -921,4 +986,47 @@ function json(res: ServerResponse, code: number, body: unknown) {
   res.statusCode = code;
   res.setHeader("Content-Type", "application/json");
   res.end(JSON.stringify(body));
+}
+
+const STYLE_REELS = "2026-12-animation-style-reels";
+async function loadStyleReels(root: string) {
+  const dir = path.join(contentRoot(root), "projects", STYLE_REELS);
+  const propsDir = path.join(dir, "props");
+  if (!existsSync(propsDir)) return { slug: STYLE_REELS, reels: [] };
+  const reels = [];
+  for (const f of (await readdir(propsDir)).filter((x) => x.endsWith(".json")).sort()) {
+    const base = f.replace(/\.json$/, "");
+    const props = JSON.parse(await readFile(path.join(propsDir, f), "utf8"));
+    const mdFile = path.join(dir, "publish", `${base}.md`);
+    const md = existsSync(mdFile) ? await readFile(mdFile, "utf8") : "";
+    const field = (label: string) => new RegExp(`\\*\\*${label}[^*]*:\\*\\* ?(.*)`).exec(md)?.[1]?.trim() ?? "";
+    const block = (label: string, until?: string) => {
+      const i = md.indexOf(`**${label}`);
+      if (i < 0) return "";
+      const start = md.indexOf("\n\n", i) + 2;
+      const end = until ? md.indexOf(`**${until}`, start) : -1;
+      return md.slice(start, end < 0 ? undefined : end).trim();
+    };
+    const video = path.join(dir, "renders", `${base}.mp4`);
+    const st = existsSync(video) ? await stat(video) : null;
+    reels.push({
+      id: base,
+      n: props.n,
+      style: props.style,
+      name: props.name,
+      accent: props.accent,
+      animation: props.clip ? "AI clip" : "Code-drawn",
+      video: st ? `projects/${STYLE_REELS}/renders/${base}.mp4` : null,
+      renderedAt: st ? st.mtimeMs : null,
+      sizeMB: st ? Math.round((st.size / 1e6) * 10) / 10 : null,
+      title: field("Title"),
+      pinned: field("Pinned comment"),
+      hashtags: field("Hashtags"),
+      description: block("Description", "Instagram caption"),
+      instagram: block("Instagram caption"),
+      script: props.voice.map((v: { part: string }) => v.part).join(" · "),
+      narration: [props.hook.join(" "), props.body].join(" — "),
+    });
+  }
+  return { slug: STYLE_REELS, reels };
 }

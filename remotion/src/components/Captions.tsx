@@ -17,6 +17,11 @@ const groupWords = (words: Word[], size: number): Word[][] => {
 };
 
 // Word-by-word captions: shows a few words at a time, current word in the accent color.
+const isLight = (hex: string) => {
+  const n = parseInt(hex.replace("#", "").slice(0, 6), 16);
+  return ((n >> 16) & 255) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114 > 160;
+};
+
 export const Captions: React.FC<{ words: Word[] }> = ({ words }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -51,9 +56,10 @@ export const Captions: React.FC<{ words: Word[] }> = ({ words }) => {
         lineHeight: 1.1,
         textTransform: "uppercase",
         color: theme.text,
-        WebkitTextStroke: `${strokeWidth}px #000`,
+        // light themes: dark words with a white outline instead of white words with a black one
+        WebkitTextStroke: `${strokeWidth}px ${isLight(theme.background) ? "#FFFFFF" : "#000"}`,
         paintOrder: "stroke fill",
-        textShadow: "0 8px 24px rgba(0,0,0,0.6)",
+        textShadow: isLight(theme.background) ? "0 6px 18px rgba(11,22,34,0.18)" : "0 8px 24px rgba(0,0,0,0.6)",
         transform: `scale(${0.85 + 0.15 * pop})`,
       }}
     >

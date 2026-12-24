@@ -45,11 +45,18 @@ const MAP_CREDITS: Record<string, string[]> = {
     "India state boundaries: DataMeet (github.com/datameet/maps) — CC BY 4.0",
     "Country borders: Natural Earth — Public domain",
   ],
+  goa: [
+    "State boundaries: DataMeet (github.com/datameet/maps) — CC BY 4.0",
+    "Roads and places: © OpenStreetMap contributors (openstreetmap.org/copyright) — ODbL; routes via OSRM",
+  ],
 };
 
 const normalizeTag = (t: string) => `#${t.replace(/^#+/, "").replace(/[^\p{L}\p{N}_]/gu, "")}`;
 
-export const buildPublish = (project: Project, research: string | null, music: MusicCredit): PublishText => {
+// A sound from library/sfx (only the fields the credit needs; see dashboard/server/sfx.ts)
+export type SfxCredit = { id: string; title: string; origin: string; license: string; credit: string | null; source: string | null };
+
+export const buildPublish = (project: Project, research: string | null, music: MusicCredit, sfx: SfxCredit[] = []): PublishText => {
   const warnings: string[] = [];
   const publish = project.publish ?? { title: project.title, description: "", hashtags: [] };
   if (!project.publish) warnings.push("No publish block yet — using the video title. Fill in the Publish tab.");
@@ -104,7 +111,7 @@ export const buildPublish = (project: Project, research: string | null, music: M
     for (const p of [...(s.portraits ?? []), ...(s.quiz?.options ?? []).flatMap((o) => (o.portrait ? [o.portrait] : []))])
       if (p.photo && !pictured.has(p.name)) pictured.set(p.name, [p.credit, p.license, p.source].filter(Boolean).join(" — ")); // initials badges have no photo to credit
   for (const [name, credit] of pictured) credits.push(`Photo of ${name}: ${credit}`);
-  for (const id of new Set(project.scenes.flatMap((s) => (s.kind === "map" && s.geo ? [s.geo.map] : []))))
+  for (const id of new Set(project.scenes.flatMap((s) => ((s.kind === "map" || s.kind === "hook") && s.geo ? [s.geo.map] : []))))
     credits.push(...(MAP_CREDITS[id] ?? [`Map data: library/maps/${id} — check map.json for credits`]));
   // Documentary template: photos and logos placed by scene.doc, plus its atlas maps
   for (const s of project.scenes) {
@@ -124,6 +131,11 @@ export const buildPublish = (project: Project, research: string | null, music: M
   }
   if (project.scenes.some((s) => s.doc?.map || s.doc?.layout === "map" || s.doc?.layout === "date"))
     credits.push("Maps: Natural Earth (public domain); India outline: DataMeet (github.com/datameet/maps), CC BY 4.0");
+  // Real sound effects used by scenes (Openverse / Freesound): CC BY / BY-SA need this line; CC0 gets it as thanks.
+  for (const id of new Set(project.scenes.flatMap((s) => (s.sfx ?? []).map((x) => x.sound)))) {
+    const fx = sfx.find((x) => x.id === id);
+    if (fx?.origin === "openverse") credits.push(`Sound effect: "${fx.title}" by ${[fx.credit, fx.license, fx.source].filter(Boolean).join(" — ")}`);
+  }
   if (music?.attribution) credits.push(`Music: ${music.attribution}`);
   else if (music && !/^own\b/i.test(music.artist ?? "")) credits.push(`Music: "${music.title}" — YouTube Audio Library`);
 
@@ -174,7 +186,18 @@ export const buildPublish = (project: Project, research: string | null, music: M
   }
   const over = assemble(igText).length - LIMITS.instagramCaption;
   if (over > 0) igText = igText.slice(0, Math.max(0, igText.length - over - 1)).trimEnd() + "…";
-  const instagramCaption = assemble(igText);
+  // A hand-written Instagram caption (publish.instagramCaption) replaces the fitted YouTube description;
+  // photo credits stay (CC licences need attribution).
+  const igCaption = publish.instagramCaption?.trim();
+  const instagramCaption = igCaption
+    ? [
+        igCaption,
+        credits.length ? `Credits: ${credits.map((c) => c.replace(/ — https?:\/\/\S+/g, "").replace(/^[^:]+: /, "")).join(" · ")}` : "",
+        (publish.instagramHashtags?.length ? publish.instagramHashtags : hashtags.slice(0, 5)).join(" "),
+      ]
+        .filter(Boolean)
+        .join("\n\n")
+    : assemble(igText);
 
   if (youtubeDescription.length > LIMITS.youtubeDescription) warnings.push("YouTube description is over 5000 characters");
   if (allowsInstagram(project) && instagramCaption.length > LIMITS.instagramCaption) warnings.push("Instagram caption is over 2200 characters");

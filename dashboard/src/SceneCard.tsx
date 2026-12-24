@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import { assetSrc } from "../../remotion/src/components/SceneVisual";
 import type { Scene } from "../../remotion/src/types";
-import type { Character } from "./api";
+import type { AnimStyleLibrary, Character, SfxEntry } from "./api";
+import { sceneMotionPrompt, sceneRestylePrompt } from "./animPrompts";
 
 type Props = {
   scene: Scene;
@@ -17,13 +18,15 @@ type Props = {
   prompt: string | null; // full AI prompt (style + character + scene action for illustrated)
   character?: Character;
   illustrated: boolean;
+  animStyles?: AnimStyleLibrary | null; // optional restyle into one of the 10 animation styles
+  sfxLibrary?: SfxEntry[] | null; // library/sfx: opt-in sound effects for this scene
 };
 
-const KIND_LABEL = { hook: "Hook", item: "Item", character: "Character", beat: "Beat", scoreboard: "Scoreboard", measure: "Ballot", stats: "Stats", chart: "Chart", quiz: "Quiz", comment: "Comment", diagram: "Diagram", map: "Map", shot: "Shot", doc: "Scene", outro: "Outro" };
+const KIND_LABEL = { hook: "Hook", item: "Item", character: "Character", beat: "Beat", scoreboard: "Scoreboard", measure: "Ballot", stats: "Stats", chart: "Chart", quiz: "Quiz", comment: "Comment", diagram: "Diagram", map: "Map", roadmap: "Roadmap", ladder: "Ladder", aida: "AIDA", bab: "Before / After", pas: "PAS", fw: "Framework", postcard: "Postcard", shot: "Shot", doc: "Scene", outro: "Outro" };
 
 export const SceneCard: React.FC<Props> = ({
   scene, projectPath, stale, active, onChange, onFocus, onUpload, onSearch, onUploadRecording, onClearRecording,
-  prompt, character, illustrated,
+  prompt, character, illustrated, animStyles, sfxLibrary,
 }) => {
   const fileInput = useRef<HTMLInputElement>(null);
   const recordingInput = useRef<HTMLInputElement>(null);
@@ -31,6 +34,7 @@ export const SceneCard: React.FC<Props> = ({
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [animCopied, setAnimCopied] = useState<string | null>(null);
   const [showDetails, setShowDetails] = useState(false);
   const visual = scene.visual;
   // scoreboard / ballot scenes and map/programmatic graphic backgrounds are drawn by the template
@@ -202,6 +206,66 @@ export const SceneCard: React.FC<Props> = ({
                 <span>{illustrated ? "Scene action (style + character are added when you copy)" : "AI prompt"}</span>
                 <textarea rows={2} value={visual.aiPrompt ?? ""} onChange={(e) => setVisual({ aiPrompt: e.target.value })} />
               </label>
+              {animStyles && (() => {
+                const st = animStyles.styles.find((s) => s.id === visual.animStyle);
+                const copyAnim = async (key: string, text: string) => {
+                  await navigator.clipboard.writeText(text);
+                  setAnimCopied(key);
+                  setTimeout(() => setAnimCopied((c) => (c === key ? null : c)), 1500);
+                };
+                return (
+                  <div className="span-2 scene-anim">
+                    <span className="muted small">Animation style</span>
+                    <select
+                      value={visual.animStyle ?? ""}
+                      onChange={(e) => setVisual({ animStyle: e.target.value || undefined })}
+                      aria-label="Animation style"
+                    >
+                      <option value="">— none —</option>
+                      {animStyles.styles.map((s) => (
+                        <option key={s.id} value={s.id}>{s.n}. {s.name}</option>
+                      ))}
+                    </select>
+                    {st && (
+                      <>
+                        <button className="btn small" onClick={() => copyAnim("re", sceneRestylePrompt(animStyles, st))} title="Upload this scene's image with it">
+                          {animCopied === "re" ? "Copied ✓" : "Copy restyle prompt"}
+                        </button>
+                        <button className="btn small" onClick={() => copyAnim("mo", sceneMotionPrompt(st, visual.aiPrompt))} title="Image-to-video, start frame, 9:16, 8 s">
+                          {animCopied === "mo" ? "Copied ✓" : "Copy motion prompt"}
+                        </button>
+                      </>
+                    )}
+                    {visual.animStyle && !st && <span className="badge warn">Unknown style “{visual.animStyle}”</span>}
+                  </div>
+                );
+              })()}
+              {sfxLibrary && (
+                <div className="span-2 scene-sfx">
+                  <span className="muted small">Sound effects (none = voice only)</span>
+                  {(scene.sfx ?? []).map((fx, i) => {
+                    const put = (patch: Partial<typeof fx>) => set("sfx", (scene.sfx ?? []).map((x, j) => (j === i ? { ...x, ...patch } : x)));
+                    return (
+                      <div key={i} className="scene-sfx-row">
+                        <select value={fx.sound} onChange={(e) => put({ sound: e.target.value })} aria-label="Sound">
+                          {!sfxLibrary.some((s) => s.id === fx.sound) && <option value={fx.sound}>{fx.sound} (missing)</option>}
+                          {sfxLibrary.map((s) => (
+                            <option key={s.id} value={s.id}>{s.origin === "openverse" ? "● " : ""}{s.title}</option>
+                          ))}
+                        </select>
+                        <label className="small">at <input type="number" min={0} step={0.1} value={fx.at ?? 0} onChange={(e) => put({ at: Number(e.target.value) })} /> s</label>
+                        <label className="small">vol <input type="number" min={0} max={1} step={0.1} value={fx.volume ?? 0.6} onChange={(e) => put({ volume: Number(e.target.value) })} /></label>
+                        <button className="btn small" onClick={() => new Audio(`/library/sfx/${fx.sound}.wav`).play()} aria-label="Play sound">▶</button>
+                        <button className="btn small ghost" onClick={() => { const next = (scene.sfx ?? []).filter((_, j) => j !== i); set("sfx", next.length ? next : undefined); }} aria-label="Remove sound">✕</button>
+                      </div>
+                    );
+                  })}
+                  <div className="scene-sfx-row">
+                    <button className="btn small" disabled={!sfxLibrary.length} onClick={() => set("sfx", [...(scene.sfx ?? []), { sound: sfxLibrary[0].id, at: 0 }])}>+ Add sound</button>
+                    <a className="small" href="#/sfx">Find more on Openverse</a>
+                  </div>
+                </div>
+              )}
               {illustrated && character && (
                 <p className="span-2 muted small">
                   {character.sheet

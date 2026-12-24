@@ -157,7 +157,7 @@ export const Chrome: React.FC<{
         >
           <div style={{ width: 12, backgroundColor: theme.accent, borderRadius: "10px 0 0 10px" }} />
           <div style={{ backgroundColor: `${theme.background}F0`, padding: "14px 26px", borderRadius: "0 10px 10px 0", display: "flex", alignItems: "center", gap: 20 }}>
-            {cta && <Img src={staticFile("brand/logo/polyjuice-logo-round-transparent.png")} style={{ width: 84, height: 84 }} />}
+            {cta && <Img src={staticFile(theme.logo)} style={{ width: 84, height: 84 }} />}
             <div>
               <div style={{ fontFamily: theme.headlineFont, fontSize: 52, lineHeight: 1, color: theme.text, textTransform: "uppercase" }}>
                 {theme.channelName}

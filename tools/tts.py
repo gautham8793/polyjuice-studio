@@ -1,4 +1,6 @@
-"""Text-to-speech: Kokoro (local, free) or Google Cloud (Indian-English Chirp3-HD voices).
+"""Text-to-speech: Kokoro (local, free), Google Cloud (Indian-English Chirp3-HD voices) or, opt-in,
+Sarvam AI (Bulbul; voice ids "sarvam-v3-<speaker>" / "sarvam-v4-<persona>", key in secrets/sarvam.json,
+see tools/sarvam.py).
 
 Google voice ids look like "en-IN-Chirp3-HD-Iapetus"; the service-account key is read from
 secrets/google-tts.json (or GOOGLE_APPLICATION_CREDENTIALS).
@@ -43,18 +45,25 @@ def main() -> None:
     parser.add_argument("out", help="Output .wav path")
     parser.add_argument("--voice", default="am_michael")
     parser.add_argument("--speed", type=float, default=1.0)
+    parser.add_argument("--language", default=None, help="Sarvam only: en or hi (default: from the text)")
     args = parser.parse_args()
 
     text = Path(args.text[1:]).read_text() if args.text.startswith("@") else args.text
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+    from sarvam import is_sarvam, speak as speak_sarvam  # tools/sarvam.py
+
+    if is_sarvam(args.voice):
+        speak_sarvam(text, args.voice, args.speed, Path(args.out), args.language)
+        print(f"wrote {args.out}")
+        return
     if is_google(args.voice):
         speak_google(text, args.voice, args.speed, Path(args.out))
         print(f"wrote {args.out}")
         return
-    # lang_code "a" = American English, "b" = British English
+    # lang_code = the voice id's first letter: "a" = American English, "b" = British English, "h" = Hindi
     from kokoro import KPipeline
 
-    pipeline = KPipeline(lang_code="a", repo_id="hexgrad/Kokoro-82M")
+    pipeline = KPipeline(lang_code=args.voice[0], repo_id="hexgrad/Kokoro-82M")
     chunks = [audio for _, _, audio in pipeline(text, voice=args.voice, speed=args.speed)]
 
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
